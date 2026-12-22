@@ -1,0 +1,28 @@
+6PACK firmware for the Quansheng UV-K5 V3
+=========================================
+
+Licensed under the Apache License 2.0, see LICENSE.
+
+Parts of src/drv and src/app (board set-up, register values and sequences of the BK4829, display
+set-up, fonts, key matrix, USB descriptors) are derived from
+
+  https://github.com/armel/uv-k1-k5v3-firmware-custom
+  commit 2e7f5a1b9349c5dcaf8d68315204d80c4c3382b9, Apache License 2.0
+
+and were changed; the files say so. The notices of that project are in
+vendor/NOTICE-uv-k1-k5v3-firmware-custom.
+
+The AFSK demodulator (src/modem/demod.c) follows that of the soundmodem of Paxon NT, Copyright
+1996-2026 Ulf Haueisen, MIT License; its decision-feedback AGC goes back to techniques of Ion
+Todirel, W7ION (libmodem).
+
+Taken unchanged through the same project (armel):
+
+  vendor/cherryusb   CherryUSB, https://github.com/cherry-embedded/CherryUSB,
+                     Apache License 2.0 (vendor/cherryusb/LICENSE)
+  vendor/cmsis       CMSIS, Copyright Arm Limited, Apache License 2.0; device header
+                     Copyright Puya Semiconductor Co., BSD 3-Clause
+  vendor/ll          PY32F071 LL drivers, Copyright Puya Semiconductor Co. and
+                     STMicroelectronics, BSD 3-Clause
+  vendor/core        start-up code for the PY32F071, Puya Semiconductor Co.; the files
+                     carry their terms

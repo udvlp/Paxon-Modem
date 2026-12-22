@@ -1,0 +1,37 @@
+# Anweisungen und Einstellungen für Claude Code, nur lokal
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+
+# Erzeugtes: Firmware, Tests, Displaybilder
+build/
+target/
+*.elf
+*.map
+*.bin
+*.hex
+*.o
+*.obj
+*.pdb
+
+# Python
+__pycache__/
+*.pyc
+
+# Editoren und Betriebssystem
+.vs/
+.vscode/
+.idea/
+*.swp
+*~
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Geheimes
+.env
+*.pem
+*.key
+
+# Protokolle
+*.log

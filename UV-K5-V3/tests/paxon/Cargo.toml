@@ -1,0 +1,18 @@
+# Paxon NT's own drivers (PR430 and 6PACK) against the protocol engine and the modems of the
+# firmware. Paxon's sources are only read; the build goes to build/paxon.
+[package]
+name = "uvk5v3-paxon-test"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+devices = { path = "../../../../Paxon-NT/crates/devices" }
+
+[build-dependencies]
+cc = "1"
+
+[workspace]

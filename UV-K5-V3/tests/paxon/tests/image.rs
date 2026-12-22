@@ -1,0 +1,748 @@
+//! Paxon's drivers talk to the finished firmware image, which runs in the emulator.
+
+use devices::pr430::{Mode, Pr430, Radio};
+use devices::sixpack::Sixpack;
+use devices::tnc::{Protocol, TncParams};
+use uvk5v3_paxon_test::{Key, Nor, Setup, frame};
+
+fn params() -> TncParams {
+    TncParams { port: "COM9".into(), baudrate: 57600, tx_delay: 25, persistence: 255, slot_time: 1, ..Default::default() }
+}
+
+fn on(frequency: u32, mode: Mode) -> Radio {
+    Radio { frequency, mode: Some(mode), ..Default::default() }
+}
+
+fn start(want: Radio, nor: Nor) -> Setup<Pr430> {
+    let mut s = Setup::image(Pr430::new(&params(), want).with_seed(1), nor, true);
+    s.run(3000);
+    s
+}
+
+fn frames(n: u8, len: usize) -> Vec<Vec<u8>> {
+    (0..n).map(|i| frame(&vec![i.wrapping_mul(37); len + i as usize])).collect()
+}
+
+/// The same frames in the same order; says which instead of printing all bytes.
+#[track_caller]
+fn same(got: &[Vec<u8>], want: &[Vec<u8>]) {
+    let which: Vec<_> = got.iter().map(|g| want.iter().position(|w| w == g)).collect();
+    assert_eq!(which, (0..want.len()).map(Some).collect::<Vec<_>>());
+}
+
+/// Time and stack: far enough from the limits.
+fn report<P: Protocol>(s: &Setup<P>, what: &str) {
+    println!(
+        "{what}: round {} us, TIM3 {} cycles, stack {} bytes, SCL half {} ns, interrupts {} per mille",
+        s.stat(0), s.stat(1), s.stat(2), s.stat(5), s.stat(6)
+    );
+    assert!(s.stat(2) < 0xA00, "stack {}", s.stat(2));
+}
+
+#[test]
+fn starts_and_takes_the_settings_of_paxon() {
+    let mut s = start(on(438_300_000, Mode::Afsk), Nor::Factory);
+    assert_eq!(s.paxon.radio(), (438_300_000, 0, Some(Mode::Afsk)));
+    assert_eq!(s.bk(0x38) | s.bk(0x39) << 16, 43_830_000);
+    s.run(500);
+    s.screen("start");
+    assert!(s.debug.is_empty(), "{:?}", s.debug);
+    report(&s, "start");
+}
+
+#[test]
+fn receives_afsk() {
+    let mut s = start(on(438_300_000, Mode::Afsk), Nor::Factory);
+    s.air_mode(false, 1000.0);
+    s.stat_reset();
+    let f = frames(5, 120);
+    for f in &f {
+        s.air_send(f);
+    }
+    s.run(2500);
+    s.screen("receive");
+    s.run(5000);
+    same(&s.received, &f);
+    report(&s, "receive AFSK");
+    assert!(s.stat(0) < 10_000);
+}
+
+#[test]
+fn receives_fsk() {
+    let mut s = start(on(438_300_000, Mode::Fsk), Nor::Factory);
+    s.air_mode(true, 300.0);
+    s.stat_reset();
+    let f = frames(8, 200);
+    for f in &f {
+        s.air_send(f);
+    }
+    s.run(4000);
+    same(&s.received, &f);
+    report(&s, "receive FSK");
+    assert!(s.stat(0) < 10_000);
+}
+
+#[test]
+fn sends_afsk() {
+    let mut s = start(on(438_300_000, Mode::Afsk), Nor::Factory);
+    s.stat_reset();
+    let f = frames(5, 200);
+    s.send(&f);
+    s.run(1000);
+    assert!(s.keyed());
+    s.screen("send");
+    s.run(12_000);
+    assert!(!s.keyed());
+    same(&s.heard(), &f);
+    assert_eq!(s.paxon.pending(), (0, 0));
+    // between 42 at 435 MHz and 45 at 470 MHz
+    assert_eq!(s.stat(3), 42, "low power");
+    assert!(s.debug.is_empty(), "{:?}", s.debug);
+    report(&s, "send AFSK");
+}
+
+/// 0 MODE ... 9 FSK transmitter: the menu, `n` steps on.
+fn fsk_tx(s: &mut Setup<Pr430>, n: usize) {
+    s.keys(&[Key::Menu]);
+    s.keys(&[Key::Down; 9]);
+    s.keys(&[Key::Menu]);
+    s.keys(&vec![Key::Up; n]);
+    s.run(300);
+    s.screen("menu");
+    s.keys(&[Key::Exit, Key::Exit]);
+}
+
+fn sends_fsk(way: usize) {
+    let mut s = start(on(438_300_000, Mode::Fsk), Nor::Factory);
+    s.send(&[frame(b"locked")]);
+    s.run(500);
+    assert_eq!(s.paxon.pending(), (0, 0));
+    assert!(s.heard().is_empty());
+    s.screen("locked");
+    fsk_tx(&mut s, way);
+    s.stat_reset();
+    let f = frames(7, 250);
+    s.send(&f);
+    s.run(4000);
+    same(&s.heard(), &f);
+    assert_eq!(s.paxon.pending(), (0, 0));
+    report(&s, "send FSK");
+    let bit = 48_000_000 / if way == 1 { 19_200 } else { 9_600 };
+    assert!(s.stat(1) < bit, "{} of {bit} cycles", s.stat(1));
+}
+
+#[test]
+fn sends_fsk_pll1() {
+    sends_fsk(1);
+}
+
+#[test]
+fn sends_fsk_pll2() {
+    sends_fsk(2);
+}
+
+/// 437.125 MHz: the two frequencies lie on both sides of a step of the upper PLL register.
+#[test]
+fn refuses_fsk_across_a_pll_step() {
+    let mut s = start(on(437_125_000, Mode::Fsk), Nor::Factory);
+    fsk_tx(&mut s, 2);
+    s.send(&frames(2, 50));
+    for _ in 0..100 {
+        s.run(10);
+        assert!(!s.keyed());
+    }
+    s.screen("locked-pll");
+    assert_eq!(s.paxon.pending(), (0, 0));
+}
+
+/// The power amplifier gets 10 ms before the first bit.
+#[test]
+fn waits_for_the_power_amplifier() {
+    let mut s = start(on(438_300_000, Mode::Afsk), Nor::Factory);
+    s.send(&frames(1, 20));
+    let mut ms = 0;
+    while s.bk(0x36) >> 8 == 0 {
+        s.run(1);
+        ms += 1;
+        assert!(ms < 1000);
+    }
+    let mut ramp = 0;
+    while s.bk(0x50) & 0x8000 != 0 {
+        s.run(1);
+        ramp += 1;
+    }
+    assert!((9..=12).contains(&ramp), "{ramp} ms");
+}
+
+/// The squelch is open all the time: the battery is measured nevertheless.
+#[test]
+fn fm_measures_the_battery_during_a_signal() {
+    let mut s = start(on(145_500_000, Mode::Fm), Nor::Factory);
+    s.air_mode(false, 1000.0);
+    for f in frames(4, 250) {
+        s.air_send(&f);
+    }
+    s.run(500);
+    s.battery(6.0);
+    s.run(2500);
+    s.ptt(true);
+    s.run(300);
+    assert!(!s.keyed());
+}
+
+/// The noise gate of the audio path stays off.
+#[test]
+fn no_noise_gate() {
+    let s = start(on(438_300_000, Mode::Afsk), Nor::Factory);
+    assert_eq!(s.bk(0x28) & 0x100, 0);
+}
+
+/// Traffic in both directions: nothing gets lost, nothing gets stuck.
+#[test]
+fn both_directions() {
+    let mut s = start(on(144_800_000, Mode::Afsk), Nor::Factory);
+    s.air_mode(false, 1000.0);
+    let (a, b) = (frames(6, 80), frames(6, 90));
+    for i in 0..6 {
+        s.air_send(&a[i]);
+        s.run(300);
+        s.send(std::slice::from_ref(&b[i]));
+        s.run(3500);
+    }
+    same(&s.received, &a);
+    same(&s.heard(), &b);
+    assert_eq!(s.paxon.pending(), (0, 0));
+    report(&s, "both directions");
+}
+
+#[test]
+fn long_queue() {
+    let mut s = start(on(438_300_000, Mode::Afsk), Nor::Factory);
+    let f = frames(20, 230);
+    s.send(&f);
+    s.run(65_000);
+    same(&s.heard(), &f);
+    assert_eq!(s.paxon.pending(), (0, 0));
+    assert!(s.longest_stall < 9_000, "{} ms", s.longest_stall);
+}
+
+/// The transmitter stays off, and Paxon hears about it.
+fn refuses(nor: Nor, keys: &[Key], hz: u32, volts: f64) {
+    let mut s = start(Radio { mode: Some(Mode::Afsk), ..Radio::default() }, nor);
+    s.keys(keys);
+    s.run(300);
+    assert_eq!((s.bk(0x38) | s.bk(0x39) << 16) * 10, hz);
+    s.battery(volts);
+    s.run(2500);
+    s.send(&frames(2, 20));
+    for _ in 0..200 {
+        s.run(10);
+        assert!(!s.keyed());
+    }
+    assert_eq!(s.paxon.pending(), (0, 0));
+    s.calibrate(1);
+    for _ in 0..200 {
+        s.run(10);
+        assert!(!s.keyed());
+    }
+}
+
+#[test]
+fn refuses_out_of_band() {
+    use Key::*;
+    refuses(Nor::Factory, &[D4, D4, D6, D0, D0, D0, D0], 446_000_000, 7.9);
+}
+#[test]
+fn refuses_shift_out_of_band() {
+    use Key::*;
+    // the first shift of the menu: -0.6 MHz
+    let keys = [D1, D4, D4, D3, Menu, Menu, Down, Down, Down, Menu, Up, Exit, Exit];
+    refuses(Nor::Factory, &keys, 144_300_000, 7.9);
+}
+#[test]
+fn refuses_without_calibration() {
+    refuses(Nor::Blank, &[], 144_800_000, 7.9);
+}
+#[test]
+fn refuses_flat_battery() {
+    refuses(Nor::Factory, &[], 144_800_000, 6.0);
+}
+
+#[test]
+fn calibrates() {
+    let mut s = start(on(438_300_000, Mode::Afsk), Nor::Factory);
+    s.calibrate(1);
+    s.run(500);
+    assert_eq!(s.paxon.calibrating(), (3, true));
+    assert!(s.keyed());
+    s.calibrate(0);
+    s.run(16_000);
+    assert_eq!(s.paxon.calibrating(), (0, false));
+    assert!(!s.keyed());
+}
+
+#[test]
+fn keeps_its_settings() {
+    let mut s = start(on(433_775_000, Mode::Fsk), Nor::Factory);
+    s.run(5000);
+    assert!(s.stat(4) > 0);
+    drop(s);
+    let s = start(Radio::default(), Nor::Kept);
+    assert_eq!(s.paxon.radio(), (433_775_000, 0, Some(Mode::Fsk)));
+}
+
+/// Many changes: the sector gets full, is erased, the last setting counts.
+#[test]
+fn settings_sector_gets_full() {
+    let mut s = start(Radio::default(), Nor::Factory);
+    for _ in 0..140 {
+        s.keys(&[Key::Up]);
+        s.run(3400);
+    }
+    let f = s.bk(0x38) | s.bk(0x39) << 16;
+    assert_eq!(f, 14_480_000 + 140 * 1250);
+    assert!(s.stat(4) > 130, "{}", s.stat(4));
+    drop(s);
+    let s = start(Radio::default(), Nor::Kept);
+    assert_eq!(s.bk(0x38) | s.bk(0x39) << 16, f);
+}
+
+/// Short presses while the display is redrawn and the receiver works.
+#[test]
+fn no_key_gets_lost() {
+    // no frequency: Paxon would set it again
+    let mut s = start(Radio { mode: Some(Mode::Afsk), ..Radio::default() }, Nor::Factory);
+    for i in 0..60 {
+        s.key_for(Key::Up, 60);
+        s.run(37 * i % 101);
+    }
+    assert_eq!(s.bk(0x38) | s.bk(0x39) << 16, 14_480_000 + 60 * 1250);
+}
+
+#[test]
+fn keys_enter_a_frequency() {
+    use Key::*;
+    let mut s = start(Radio::default(), Nor::Factory);
+    s.keys(&[D4, D3, D8]);
+    s.run(200);
+    s.screen("entry");
+    s.keys(&[D1, D0, D0, D0]);
+    s.run(1500);
+    assert_eq!(s.paxon.radio().0, 438_100_000);
+    // locked
+    s.key_for(F, 1500);
+    s.keys(&[D4, D3, D3, Menu]);
+    s.run(1500);
+    s.screen("lock");
+    assert_eq!(s.bk(0x38) | s.bk(0x39) << 16, 43_810_000);
+}
+
+#[test]
+fn fm_with_ptt() {
+    let mut s = start(on(145_500_000, Mode::Fm), Nor::Factory);
+    s.ptt(true);
+    s.run(300);
+    assert!(s.keyed());
+    assert_eq!(s.bk(0x30), 0xC1FE);
+    s.ptt(false);
+    s.run(100);
+    assert!(!s.keyed());
+    s.screen("fm");
+}
+
+/// Paxon sets 2 m on the device, which then sends there.
+#[test]
+fn takes_two_metres_from_paxon() {
+    let mut s = start(on(145_637_500, Mode::Afsk), Nor::Factory);
+    s.run(3000);
+    assert_eq!(s.paxon.radio(), (145_637_500, 0, Some(Mode::Afsk)));
+    assert_eq!(((s.bk(0x39) as u32) << 16 | s.bk(0x38) as u32) * 10, 145_637_500);
+    s.screen("two-metres");
+    s.send(&frames(1, 40));
+    s.run(300);
+    assert!(s.keyed());
+}
+
+/// The tone of the menu goes with the speech, and only then.
+#[test]
+fn fm_with_ctcss() {
+    let mut s = start(on(145_600_000, Mode::Fm), Nor::Factory);
+    s.keys(&[Key::Menu]);
+    s.keys(&[Key::Down; 6]);
+    s.keys(&[Key::Menu]);
+    s.keys(&[Key::Up; 9]);
+    s.run(300);
+    s.screen("menu-ctcss");
+    s.keys(&[Key::Exit, Key::Exit]);
+    s.run(600);
+    s.screen("fm-ctcss");
+    s.ptt(true);
+    s.run(100);
+    assert!(s.keyed());
+    // 88.5 Hz
+    assert_eq!((s.bk(0x51), s.bk(0x07)), (0x9040, 1827));
+    assert_eq!((s.bk(0x50), s.bk(0x70)), (0x3B18, 0));
+    s.ptt(false);
+    s.run(100);
+    assert!(!s.keyed());
+    assert_eq!(s.bk(0x51), 0);
+    // saved, and not with data
+    s.run(5000);
+    drop(s);
+    let mut s = start(on(438_300_000, Mode::Afsk), Nor::Kept);
+    s.send(&frames(1, 40));
+    s.run(300);
+    assert!(s.keyed());
+    assert_eq!(s.bk(0x51), 0);
+    s.run(2000);
+    let mut s = {
+        drop(s);
+        start(on(438_300_000, Mode::Fm), Nor::Kept)
+    };
+    s.ptt(true);
+    s.run(100);
+    assert_eq!((s.bk(0x51), s.bk(0x07)), (0x9040, 1827));
+}
+
+/// Side key 2: the call tone, alone and into the speech.
+#[test]
+fn fm_call_tone() {
+    let mut s = start(on(145_600_000, Mode::Fm), Nor::Factory);
+    let tone = |s: &Setup<Pr430>| {
+        assert!(s.keyed());
+        assert_eq!((s.bk(0x71), s.bk(0x70), s.bk(0x50), s.bk(0x30)), (18068, 0xC200, 0x3B18, 0xC3FA));
+    };
+    let speech = |s: &Setup<Pr430>| {
+        assert!(s.keyed());
+        assert_eq!((s.bk(0x70), s.bk(0x50), s.bk(0x30)), (0, 0x3B18, 0xC1FE));
+    };
+    s.hold(Some(Key::Side2));
+    s.run(200);
+    tone(&s);
+    s.run(400);
+    s.screen("call");
+    s.ptt(true);
+    s.run(100);
+    tone(&s);
+    s.hold(None);
+    s.run(100);
+    speech(&s);
+    s.hold(Some(Key::Side2));
+    s.run(100);
+    tone(&s);
+    s.ptt(false);
+    s.hold(None);
+    s.run(100);
+    assert!(!s.keyed());
+    assert_eq!((s.bk(0x70), s.bk(0x30)), (0, 0xBFF1));
+    // locked
+    s.key_for(Key::F, 1500);
+    s.hold(Some(Key::Side2));
+    s.run(300);
+    assert!(!s.keyed());
+}
+
+/// Not with data, not outside of the band.
+#[test]
+fn no_call_tone_elsewhere() {
+    for (mode, keys) in [(Mode::Afsk, vec![]), (Mode::Fm, vec![Key::D4, Key::D4, Key::D6, Key::Menu])] {
+        let mut s = start(Radio { mode: Some(mode), ..Radio::default() }, Nor::Factory);
+        s.keys(&keys);
+        s.run(200);
+        s.hold(Some(Key::Side2));
+        for _ in 0..50 {
+            s.run(10);
+            assert!(!s.keyed());
+        }
+    }
+}
+
+/// After three minutes the transmitter stays off until the key is let go.
+#[test]
+fn fm_ends_after_three_minutes() {
+    let mut s = start(on(145_500_000, Mode::Fm), Nor::Factory);
+    s.ptt(true);
+    s.run(179_000);
+    assert!(s.keyed());
+    s.run(2000);
+    for _ in 0..100 {
+        s.run(10);
+        assert!(!s.keyed());
+    }
+    s.ptt(false);
+    s.run(100);
+    s.ptt(true);
+    s.run(100);
+    assert!(s.keyed());
+}
+
+/// Data does not key the transmitter by the PTT key.
+#[test]
+fn no_ptt_with_data() {
+    let mut s = start(on(438_300_000, Mode::Afsk), Nor::Factory);
+    s.ptt(true);
+    s.run(500);
+    assert!(!s.keyed());
+}
+
+/// No frequency from Paxon: it would set it again after the keys.
+fn afsk() -> Radio {
+    Radio { mode: Some(Mode::Afsk), ..Radio::default() }
+}
+
+fn dcd<P: Protocol>(s: &Setup<P>) -> bool {
+    s.state() & 8 != 0
+}
+
+/// Tuned away from a signal: the host must not wait for its end.
+#[test]
+fn dcd_ends_with_the_frequency() {
+    let mut s = start(Radio { mode: Some(Mode::Fsk), ..Radio::default() }, Nor::Factory);
+    s.air_mode(true, 300.0);
+    s.air_only(144_800_000);
+    for f in frames(9, 380) {
+        s.air_send(&f);
+    }
+    s.run(1000);
+    assert!(dcd(&s));
+    s.keys(&[Key::Up]);
+    s.run(200);
+    assert!(!dcd(&s));
+}
+
+/// The firmware goes astray while it sends: the transmitter goes off, the device starts again.
+fn silent_after_a_crash(fault: bool) {
+    let mut s = start(on(438_300_000, Mode::Afsk), Nor::Factory);
+    s.send(&frames(5, 200));
+    s.run(1000);
+    assert!(s.keyed());
+    s.crash(fault);
+    s.run_alone(20);
+    assert!(!s.keyed());
+    s.run_alone(2000);
+    assert!(!s.keyed());
+    s.run(2000);
+    let f = frame(b"after the restart");
+    s.air_send(&f);
+    s.run(1500);
+    same(&s.received, &[f]);
+}
+
+#[test]
+fn silent_after_a_fault() {
+    silent_after_a_crash(true);
+}
+
+#[test]
+fn silent_after_the_watchdog() {
+    silent_after_a_crash(false);
+}
+
+/// Squelch 0 in FM never closes: that is no reason not to save.
+#[test]
+fn saves_with_an_open_squelch() {
+    let mut s = start(on(145_500_000, Mode::Fm), Nor::Factory);
+    s.run(5000);
+    let before = s.stat(4);
+    s.keys(&[Key::Menu]);
+    s.keys(&[Key::Down; 5]);
+    s.keys(&[Key::Menu]);
+    s.keys(&[Key::Down; 9]);
+    s.keys(&[Key::Exit, Key::Exit]);
+    s.run(5000);
+    assert!(s.stat(4) > before);
+}
+
+/// Somebody else begins in the pause after 30 s: his turn first.
+#[test]
+fn waits_for_the_channel_after_the_pause() {
+    let mut s = start(on(438_300_000, Mode::Afsk), Nor::Factory);
+    s.air_mode(false, 1000.0);
+    // in two parts: Paxon queues 8 KB at most
+    let f = frames(24, 230);
+    s.send(&f[..14]);
+    s.run(15_000);
+    s.send(&f[14..]);
+    while s.keyed() {
+        s.run(1);
+    }
+    s.run(100);
+    let other = frame(&[7; 380]);
+    s.air_send(&other);
+    for _ in 0..250 {
+        s.run(10);
+        assert!(!s.keyed());
+    }
+    s.run(20_000);
+    same(&s.received, &[other]);
+    same(&s.heard(), &f);
+}
+
+/// The answer of the PR430 knows steps of 12.5 kHz only: Paxon gets this one in Hz.
+#[test]
+fn tells_a_frequency_between_the_steps() {
+    use Key::*;
+    let mut s = start(afsk(), Nor::Factory);
+    s.keys(&[D4, D3, D8, D3, D0, D5, D0]);
+    s.run(8000);
+    assert_eq!(s.paxon.radio().0, 438_305_000);
+}
+
+/// Plugged in again without a program at the port: nothing to say.
+#[test]
+fn silent_after_a_replug() {
+    let mut s = start(on(438_300_000, Mode::Afsk), Nor::Factory);
+    s.replug(false);
+    let said = s.run_alone(10_000);
+    assert!(said.is_empty(), "{} bytes", said.len());
+    // and as soon as there is one, everything as before
+    s.run(2000);
+    let f = frames(2, 60);
+    s.air_send(&f[0]);
+    s.run(1500);
+    s.send(&f[1..]);
+    s.run(2000);
+    same(&s.received, &f[..1]);
+    same(&s.heard(), &f[1..]);
+}
+
+/// Unplugged while the host was held up: what is in the buffer stays whole.
+#[test]
+fn replug_with_a_full_buffer() {
+    let mut s = start(on(438_300_000, Mode::Afsk), Nor::Factory);
+    let f = frames(20, 230);
+    s.send(&f);
+    s.run(1500);
+    assert!(s.longest_stall > 0);
+    s.replug(true);
+    s.run(70_000);
+    let last = frame(b"after the replug");
+    s.send(std::slice::from_ref(&last));
+    s.run(3000);
+    let heard = s.heard();
+    assert_eq!(heard.last(), Some(&last));
+    // some went with the cable, none twice or out of order
+    let which: Vec<_> = heard[..heard.len() - 1].iter().map(|h| f.iter().position(|f| f == h).unwrap()).collect();
+    assert!(which.is_sorted_by(|a, b| a < b), "{which:?}");
+    assert!(which.len() > 8, "{which:?}");
+}
+
+/// Speaker and shift do not concern the receiver: the frame on its way arrives.
+#[test]
+fn receives_while_the_menu_is_used() {
+    let mut s = start(afsk(), Nor::Factory);
+    s.air_mode(false, 1000.0);
+    let f = frame(&[7; 380]);
+    s.air_send(&f);
+    s.run(500);
+    s.keys(&[Key::Side1, Key::Menu, Key::Down, Key::Down, Key::Down, Key::Menu, Key::Up]);
+    assert!(s.received.is_empty(), "the frame was too short for the test");
+    s.run(3000);
+    same(&s.received, &[f]);
+    assert_eq!(s.paxon.radio().1, -600_000);
+}
+
+#[test]
+fn ptt_bounces() {
+    let mut s = start(on(145_500_000, Mode::Fm), Nor::Factory);
+    for _ in 0..20 {
+        s.ptt(true);
+        s.run(4);
+        s.ptt(false);
+        for _ in 0..12 {
+            s.run(1);
+            assert!(!s.keyed());
+        }
+    }
+    s.ptt(true);
+    s.run(100);
+    assert!(s.keyed());
+    for _ in 0..20 {
+        s.ptt(false);
+        s.run(4);
+        s.ptt(true);
+        for _ in 0..12 {
+            s.run(1);
+            assert!(s.keyed());
+        }
+    }
+    s.ptt(false);
+    s.run(50);
+    assert!(!s.keyed());
+}
+
+/// The processor rests when there is nothing to do.
+#[test]
+fn sleeps() {
+    for (mode, least) in [(Mode::Fm, 700), (Mode::Afsk, 50), (Mode::Fsk, 50)] {
+        let mut s = start(on(438_300_000, mode), Nor::Factory);
+        s.stat_reset();
+        s.run(2000);
+        println!("{mode:?}: asleep {} per mille", s.stat(8));
+        assert!(s.stat(8) > least);
+    }
+}
+
+/// Frames that could not be sent are shown once the reason is no longer.
+#[test]
+fn shows_lost_frames() {
+    let mut s = start(afsk(), Nor::Factory);
+    let line = |s: &Setup<Pr430>, name| s.screen(name)[4 * 8 * 128..5 * 8 * 128].iter().filter(|p| **p != 0).count();
+    assert_eq!(line(&s, "nothing-lost"), 0);
+    s.battery(6.0);
+    s.run(2500);
+    s.send(&frames(2, 20));
+    s.run(500);
+    s.battery(7.9);
+    s.run(3000);
+    assert!(line(&s, "lost") > 50);
+}
+
+/// Paxon gives a write 10 s, no matter how many frames are in it.
+#[test]
+fn a_long_write_gets_through() {
+    let mut s = start(on(438_300_000, Mode::Afsk), Nor::Factory);
+    let f = frames(28, 230);
+    s.send(&f[..16]);
+    s.run(3000);
+    s.send(&f[16..]);
+    s.run(75_000);
+    let heard = s.heard();
+    println!("longest write {} ms, {} of 28 frames sent", s.longest_write, heard.len());
+    assert!(s.longest_write < 9_800);
+    assert!(heard.len() >= 20 && heard.iter().all(|h| f.contains(h)));
+    // the rest has been reported
+    assert_eq!(s.paxon.pending(), (0, 0));
+}
+
+/// The queue is full for longer than the 4 s that Paxon waits for the answer to its RESYNC.
+#[test]
+fn sixpack_stays_in_sync() {
+    let mut s = Setup::image(Sixpack::new(&params()).with_seed(1), Nor::Factory, true);
+    s.run(1500);
+    let f = frames(20, 230);
+    s.send(&f);
+    for _ in 0..650 {
+        s.run(100);
+        assert!(s.paxon.in_sync(), "after {} ms", s.ms);
+    }
+    same(&s.heard(), &f);
+}
+
+/// A host that sets no DTR; Paxon's normal 6PACK driver.
+#[test]
+fn sixpack_without_dtr() {
+    let mut s = Setup::image(Sixpack::new(&params()).with_seed(1), Nor::Factory, false);
+    s.run(1500);
+    assert!(s.paxon.in_sync());
+    s.air_mode(false, 1000.0);
+    let f = frames(3, 60);
+    s.send(&f);
+    s.run(4000);
+    same(&s.heard(), &f);
+    for f in &f {
+        s.air_send(f);
+    }
+    s.run(4000);
+    same(&s.received, &f);
+}

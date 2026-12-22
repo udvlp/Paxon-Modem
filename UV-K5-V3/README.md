@@ -1,0 +1,31 @@
+# 6PACK-Firmware für den Quansheng UV-K5 V3
+
+Macht aus dem Handfunkgerät einen Packet-Radio-Transceiver mit eingebautem TNC, den **Paxon NT** wie
+einen PR430 steuert: ein USB-C-Kabel, keine Soundkarte, keine PTT-Leitung.
+
+| | AFSK 1200 | FSK 9600 (G3RUH) | FM |
+|---|---|---|---|
+| Empfang | ja | ja | ja |
+| Senden | ja | Versuch, ab Werk aus | ja, PTT am Gerät |
+
+**Stand:** Die Firmware läuft auf einem echten Gerät. Getestet sind dort Empfang und Senden mit AFSK 1200
+auf 2 m. FSK 9600, Sprechfunk (mit CTCSS und Rufton) und das Setzen von 2 m aus Paxon liefen bisher nur
+im Emulator gegen Paxons eigene Treiber.
+
+- [Bauen, testen, flashen](docs/BAUEN.md)
+- [Bedienung und Einstellungen in Paxon](docs/BEDIENUNG.md)
+- [Protokoll](docs/PROTOKOLL.md)
+- [Installierte Werkzeuge](docs/TOOLCHAIN.md)
+
+## Aufbau
+
+| Ordner | Inhalt |
+|---|---|
+| `src/modem` | HDLC, Modems, 6PACK/PR430; ohne Hardware, auf dem PC testbar |
+| `src/drv` | Board, Funkchip, Display, Tasten, SPI-Flash, USB |
+| `src/app` | Ablauf: Funk, Oberfläche, Einstellungen |
+| `vendor` | fremder Code, unverändert |
+| `tests` | Tests auf dem PC, Emulator |
+
+Lizenz: Apache 2.0 ([LICENSE](LICENSE)), Herkunft der übernommenen Teile in [NOTICE](NOTICE).
+Senden nur mit Amateurfunkgenehmigung.

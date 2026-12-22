@@ -1,0 +1,45 @@
+/* SPDX-License-Identifier: Apache-2.0
+ *
+ * What the transceiver remembers.
+ */
+#ifndef SETTINGS_H
+#define SETTINGS_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+enum { FSK_TX_OFF, FSK_TX_PLL1, FSK_TX_PLL2 };
+enum { LIGHT_OFF, LIGHT_AUTO, LIGHT_ON };
+
+typedef struct {
+    uint32_t frequency; /* Hz, receive */
+    int32_t shift;      /* Hz, transmit = receive + shift */
+    uint16_t fsk_dev;   /* 10 Hz: deviation of FSK 9600 */
+    uint8_t mode;       /* MODE_FSK, MODE_AFSK, MODE_FM */
+    uint8_t power;      /* 0..255 as the PR430 */
+    uint8_t narrow;     /* 12.5 kHz */
+    uint8_t speaker;    /* hear the data modes */
+    uint8_t squelch;    /* 0..9, FM */
+    uint8_t afsk_level; /* 10..127 */
+    int8_t twist;       /* dB: 2200 Hz against 1200 Hz */
+    uint8_t fsk_tx;     /* FSK_TX_... */
+    uint8_t light;      /* LIGHT_... */
+    uint8_t ctcss;      /* FM, sent: 0 none, else ctcss_tones[ctcss - 1] */
+    uint8_t reserved[8]; /* 0 */
+} settings_t;
+
+extern settings_t settings;
+
+#define CTCSS_TONES 50u
+extern const uint16_t ctcss_tones[CTCSS_TONES]; /* 0.1 Hz */
+
+void settings_load(void);
+/* Saves some seconds later. */
+void settings_changed(void);
+/* `idle`: the radio can spare 50 ms now. */
+void settings_poll(uint32_t ms, bool idle);
+
+/* Frequencies the receiver takes, Hz. */
+bool frequency_ok(uint32_t hz);
+
+#endif
