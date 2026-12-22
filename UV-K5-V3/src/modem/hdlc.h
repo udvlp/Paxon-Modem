@@ -39,7 +39,9 @@ unsigned hdlc_rx_bit(hdlc_rx_t *h, unsigned bit);
 bool hdlc_rx_busy(const hdlc_rx_t *h);
 
 /* ---- queue of frames to send: one producer (main loop), one consumer (bit interrupt) ---- */
+#ifndef TXQ_SIZE /* the UV-K5 V1 has a larger one */
 #define TXQ_SIZE 4096u /* power of two */
+#endif
 
 void txq_init(void);
 /* False when there is no room now. */

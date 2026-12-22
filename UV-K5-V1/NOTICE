@@ -1,0 +1,31 @@
+6PACK firmware for the Quansheng UV-K5 V1
+=========================================
+
+Licensed under the Apache License 2.0, see LICENSE.
+
+Most of src/app and the drawing in src/drv/lcd.c come from the firmware for the UV-K5 V3 in this
+repository; see its NOTICE (../UV-K5-V3/NOTICE) for the origin of its parts.
+
+Parts of src/drv and src/app (board set-up, register values and sequences of the BK4819, display
+set-up, key matrix, EEPROM, UART) and the format in pack.ps1 are derived from
+
+  https://github.com/nsnw/uv-k5-aprs
+  commit cf03df1fb2ca2f339f145a07b762c23327400ca8, Apache License 2.0
+
+and were changed; the files say so. The notices of that project are in vendor/NOTICE-uv-k5-aprs.
+
+Register values and methods from
+
+  https://github.com/bcanata/uv-k5-firmware-ta1js
+                     the FSK receiver of the BK4819 for Bell 202
+  https://github.com/MegaTheLEGEND/Open-UV5R-Mini
+                     two samples per bit with that receiver
+  https://github.com/M0LTE/quansheng-packet
+                     commit d5b6787d58799cff95995a9df23a328749b16db8, the flat audio path
+
+Taken unchanged from nsnw/uv-k5-aprs:
+
+  vendor/bsp         register definitions of the DP32G030, Copyright 2023 Dual Tachyon,
+                     Apache License 2.0
+  vendor/cmsis       CMSIS, Copyright Arm Limited, Apache License 2.0
+                     (vendor/cmsis/LICENSE.txt)

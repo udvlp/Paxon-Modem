@@ -1,0 +1,73 @@
+# Bedienung
+
+Hier steht, was anders ist als beim V3. Anzeige, Tasten, Speichern, Sprechfunk und die Gründe, aus denen der
+Sender gesperrt ist, sind gleich: [Bedienung des V3](../../UV-K5-V3/docs/BEDIENUNG.md).
+
+## In Paxon NT
+
+Das Gerät mit dem **Programmierkabel** (USB-seriell auf Kenwood-Stecker) anschließen. Die USB-C-Buchse lädt
+nur. In Paxon einen Port auf dem COM-Port des Kabels anlegen:
+
+- Gerätetyp **PR430**: Paxon öffnet ihn immer mit 57600 Baud, das ist hier die Voreinstellung. Modus
+  **AFSK 1200** wählen; verlangt Paxon FSK 9600, bleibt das Gerät bei AFSK.
+- Gerätetyp **6PACK**: nur Daten; Baudrate in Paxon und im Menü gleich einstellen.
+
+**2 m** setzt und zeigt Paxon wie beim V3 erst in der Version nach 4.0.4045.
+
+Zum Kabel:
+
+- Die Datenleitung vom PC liegt auf demselben Kontakt wie die PTT einer Sprechgarnitur. In den Datenmodi
+  zählt die PTT nicht; in FM gilt sie erst als gedrückt, wenn die Leitung länger als ein Zeichen unten ist.
+- Wer in FM die PTT drückt, unterbricht damit die Daten vom PC.
+- Es gibt keinen Handshake. Schickt der PC mehr, als in die Warteschlange (8 KB) passt, meldet das Gerät
+  die übrigen Frames als nicht gesendet (`LOST TX`).
+- HF auf dem Kabel stört leicht: Ferrit ans Kabel, abgesetzte Antenne.
+- Beim Senden nicht laden. quansheng-packet hat dabei starke Störungen auf dem Signal gemessen.
+
+## Anzeige
+
+Oben steht `HOST`, sobald Paxon läuft; ein `USB` gibt es nicht. Mit ungefiltertem Audio heißt der Modus
+`FM flat`.
+
+## Menü
+
+| Punkt | Werte | Bemerkung |
+|---|---|---|
+| Mode | AFSK 1200, FM | Modus |
+| Power | Minimum, Low, Medium, High | Sendeleistung |
+| Bandwidth | 25, 12.5 kHz | Bandbreite |
+| Shift | 0, ±0.6, ±1.6, ±7.6, −9.4 MHz | Ablage |
+| Speaker | Off, On | Lautsprecher: Mithören der Daten |
+| Squelch (FM) | 0–9 | Rauschsperre; 0: offen |
+| CTCSS (FM) | Off, 67.0–254.1 Hz | Unterton beim Senden |
+| Audio (FM) | Voice, Flat | `Flat`: ohne Filter, Rauschsperre immer offen, für ein Soundmodem am PC |
+| Flat TX level | 0–40 | Hub mit `Flat`, 0,75 dB je Stufe, 16 ab Werk |
+| AFSK level | 10–127 | Hub beim Senden, 66 ab Werk |
+| AFSK twist | −6 bis +6 dB | 2200 Hz gegenüber 1200 Hz |
+| AFSK RX | 2 samples, 1 sample | Abtastungen je Bit im Funkchip; `1 sample` nur zum Vergleich |
+| Baud rate | 57600, 38400, 19200, 9600 | serielle Schnittstelle; gilt, sobald der Punkt verlassen wird |
+| Light | Off, 10 s, On | Beleuchtung |
+
+## 9600 Baud mit Soundmodem
+
+FSK 9600 geht nur mit einem Modem am PC, nach dem Vorbild von
+[quansheng-packet](https://github.com/M0LTE/quansheng-packet). Das ist ein anderer Betrieb als oben: Statt des
+Programmierkabels verbindet ein Audio-Interface mit PTT das Gerät mit dem PC, und Paxon steuert das Gerät
+nicht.
+
+1. Am Gerät `Mode` auf FM, `Audio (FM)` auf `Flat`, `Bandwidth` auf 25 kHz, Frequenz eintippen.
+2. In Paxon einen Port mit dem Soundmodem auf der Soundkarte des Interfaces anlegen, dazu dessen PTT.
+3. Empfangspegel mit dem Lautstärkeknopf einstellen.
+4. Sendepegel am PC knapp unter Vollaussteuerung, den Hub mit `Flat TX level` einstellen und messen.
+
+## Unterschiede im Protokoll
+
+Gegenüber der [Beschreibung des V3](../../UV-K5-V3/docs/PROTOKOLL.md):
+
+| | V1 |
+|---|---|
+| Anschluss | 8N1, 57600 Baud (einstellbar), kein Handshake |
+| volle Warteschlange | bremst nicht: Was in die 8192 Bytes nicht passt, wird sofort mit `48 A0` gemeldet |
+| `02` Modus | `80` (FSK 9600) wird nicht übernommen, die Antwort nennt den geltenden Modus |
+| `10` Zustand | Pegel immer 0, der Prozessor sieht das Audio nicht |
+| `21` Version | `UV-K5-V1 6PACK 1.0` |

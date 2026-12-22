@@ -8,7 +8,9 @@
 
 #include "hdlc.h"
 
+#ifndef VERSION_TEXT /* the UV-K5 V1 has its own */
 #define VERSION_TEXT "UV-K5-V3 6PACK " FIRMWARE_VERSION
+#endif
 
 /* ---- priority bytes ---- */
 #define PRIO_STATE  0x80u

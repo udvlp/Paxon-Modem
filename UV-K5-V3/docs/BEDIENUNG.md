@@ -101,7 +101,7 @@ erst nach ihm weiter.
 
 Moduliert wird der Funkchip sonst über den Mikrofoneingang. So sendet auch
 [quansheng-packet](https://github.com/M0LTE/quansheng-packet) 9600 (älterer UV-K5): Ein Soundmodem auf dem
-PC erzeugt das Signal, ein AIOC-Kabel führt es als Audio zu, im Chip sind alle Filter überbrückt. Hier
+PC erzeugt das Signal, ein Kabel führt es als Audio zu, im Chip sind alle Filter überbrückt. Hier
 kommen nur Daten über USB an, und eine Leitung vom Prozessor zum Mikrofoneingang ist beim V3 nicht
 bekannt. Die Firmware verstellt deshalb je Bit die Frequenz des Synthesizers. Ob das am BK4829 ein
 brauchbares Signal ergibt, **ist nicht erprobt**; darum ist es ab Werk aus. Zum Prüfen: Dummyload, kleinste Leistung, ein zweiter Empfänger mit

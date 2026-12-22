@@ -1,7 +1,8 @@
 # 6PACK-Firmware für den Quansheng UV-K5 V3
 
 Macht aus dem Handfunkgerät einen Packet-Radio-Transceiver mit eingebautem TNC, den **Paxon NT** wie
-einen PR430 steuert: ein USB-C-Kabel, keine Soundkarte, keine PTT-Leitung.
+einen PR430 steuert: ein USB-C-Kabel, keine Soundkarte, keine PTT-Leitung. Für das ältere Gerät gibt es
+eine [eigene Variante](../UV-K5-V1/README.md); sie benutzt `src/modem` und die Schrift von hier mit.
 
 | | AFSK 1200 | FSK 9600 (G3RUH) | FM |
 |---|---|---|---|
