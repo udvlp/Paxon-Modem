@@ -25,12 +25,14 @@ eine abgesetzte Antenne ist besser als die aufgesteckte.
 
 ## Anzeige
 
+Die Texte auf dem Display sind englisch.
+
 | Zeile | Inhalt |
 |---|---|
 | oben | Modus, Verbindung (`USB`: angesteckt, `HOST`: Paxon läuft), Akkuspannung |
-| darunter | `Paxon-Modem` und die Version der Firmware; bei Tastensperre `TASTEN` statt der Version |
+| darunter | `Paxon-Modem` und die Version der Firmware; bei Tastensperre `LOCKED` statt der Version |
 | groß | Empfangsfrequenz in MHz, daneben Ablage und Leistung (MIN, LOW, MID, HIGH) |
-| Mitte | `SENDET`, `RUFTON` oder warum der Sender gesperrt ist; sonst `VERLUST`, wenn seit dem Einschalten Frames verloren gingen (TX: nicht gesendet, RX: nicht zum PC gekommen oder Empfangspuffer übergelaufen) |
+| Mitte | `SENDING` (sendet), `CALL TONE` (Rufton) oder mit `TX OFF:`, warum der Sender gesperrt ist; sonst `LOST`, wenn seit dem Einschalten Frames verloren gingen (TX: nicht gesendet, RX: nicht zum PC gekommen oder Empfangspuffer übergelaufen) |
 | unter der Mitte | Zahl der empfangenen und gesendeten Frames, die letzten Rufzeichen; bei FM der CTCSS-Ton |
 | unten | Feldstärke in dBm, `RX` bei Signal |
 
@@ -52,25 +54,25 @@ LED grün: Signal. LED rot: Sender an.
 
 | Punkt | Werte | Bemerkung |
 |---|---|---|
-| Modus | AFSK 1200, FSK 9600, FM | |
-| Leistung | Minimal, Klein, Mittel, Gross | |
-| Bandbreite | 25, 12.5 kHz | gilt für AFSK und FM |
-| Ablage | 0, ±0.6, ±1.6, ±7.6, −9.4 MHz | |
-| Lautsprecher | Aus, An | Mithören der Daten |
-| Squelch (FM) | 0–9 | 0: offen |
-| CTCSS (FM) | Aus, 67.0–254.1 Hz | Unterton beim Senden, 50 Töne |
-| AFSK-Pegel | 10–127 | Hub beim Senden, 66 ab Werk |
-| AFSK-Twist | −6 bis +6 dB | 2200 Hz gegenüber 1200 Hz |
-| 9600-TX (Test) | Aus, PLL 1, PLL 2 | siehe unten |
-| 9600-Hub | 1.0–4.0 kHz | 2.4 ab Werk |
-| Licht | Aus, 10 s, An | |
+| Mode | AFSK 1200, FSK 9600, FM | Modus |
+| Power | Minimum, Low, Medium, High | Sendeleistung |
+| Bandwidth | 25, 12.5 kHz | Bandbreite; gilt für AFSK und FM |
+| Shift | 0, ±0.6, ±1.6, ±7.6, −9.4 MHz | Ablage |
+| Speaker | Off, On | Lautsprecher: Mithören der Daten |
+| Squelch (FM) | 0–9 | Rauschsperre; 0: offen |
+| CTCSS (FM) | Off, 67.0–254.1 Hz | Unterton beim Senden, 50 Töne |
+| AFSK level | 10–127 | Hub beim Senden, 66 ab Werk |
+| AFSK twist | −6 bis +6 dB | 2200 Hz gegenüber 1200 Hz |
+| 9600 TX (test) | Off, PLL 1, PLL 2 | siehe unten |
+| 9600 deviation | 1.0–4.0 kHz | Hub mit 9600, 2.4 ab Werk |
+| Light | Off, 10 s, On | Beleuchtung |
 
 Ablage und Lautsprecher lassen sich umstellen, ohne einen laufenden Empfang zu stören; Modus, Bandbreite
 und Frequenz nicht.
 
 ## Sprechfunk über Relais
 
-Modus auf FM, Ablage wie am Relais, dazu was es zum Öffnen braucht:
+`Mode` auf FM, `Shift` wie am Relais, dazu was es zum Öffnen braucht:
 
 - **CTCSS:** den Ton im Menü wählen; er wird bei jedem Sprechen mitgesendet. Beim Empfang wertet das
   Gerät keinen Ton aus, die Rauschsperre öffnet nach der Feldstärke. DCS gibt es nicht.
@@ -89,10 +91,10 @@ Datensignal empfangen wird. In FM stört ein offener Squelch dabei nicht.
 | Anzeige | Grund |
 |---|---|
 | `BAND` | Sendefrequenz nicht in 144–146 oder 430–440 MHz (10 kHz Abstand zum Rand) |
-| `KALIBR.` | keine brauchbare Werkskalibrierung der Leistung im Gerät |
-| `AKKU LEER`, `SPANNUNG` | unter 6,3 V, über 8,9 V |
+| `CALIBR.` | keine brauchbare Werkskalibrierung der Leistung im Gerät |
+| `LOW BATT.`, `VOLTAGE` | unter 6,3 V, über 8,9 V |
 | `9600` | Senden mit 9600 ist ausgeschaltet (Voreinstellung) |
-| `9600 QRG` | Senden mit 9600 geht auf dieser Frequenz nicht, siehe unten |
+| `9600 FREQ` | Senden mit 9600 geht auf dieser Frequenz nicht, siehe unten |
 
 Daten senden höchstens 30 s am Stück, dann folgt 1 s Pause. Beginnt in ihr jemand anderes, geht es
 erst nach ihm weiter.

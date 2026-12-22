@@ -54,7 +54,7 @@ im Emulator. Reihenfolge, die am wenigsten riskiert:
 1. Anzeige, Tasten, Akkuspannung (mit einem Messgerät vergleichen).
 2. USB: Paxon mit Gerätetyp PR430 verbindet sich, setzt Frequenz und Modus.
 3. Empfang AFSK 1200, dann FSK 9600.
-4. Senden AFSK 1200 an einem Dummyload, Leistung Minimal; Frequenz, Hub (`AFSK-Pegel`) und Leistung
+4. Senden AFSK 1200 an einem Dummyload, `Power` auf `Minimum`; Frequenz, Hub (`AFSK level`) und Leistung
    messen.
 5. Sprechfunk FM am Dummyload: Hub von Sprache, Rufton und CTCSS (üblich 0,3–0,7 kHz), Klang im Lautsprecher.
 6. Senden FSK 9600: [Hinweise](BEDIENUNG.md#senden-mit-9600-baud-ist-ein-versuch).

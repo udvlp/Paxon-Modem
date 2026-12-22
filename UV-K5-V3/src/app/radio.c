@@ -379,15 +379,15 @@ const char *radio_tx_lock(void)
     if (!in_band(f))
         return "BAND";
     if (!power_known(f))
-        return "KALIBR.";
+        return "CALIBR.";
     if (battery < 630u)
-        return "AKKU LEER";
+        return "LOW BATT.";
     if (battery > 890u)
-        return "SPANNUNG";
+        return "VOLTAGE";
     if (settings.mode == MODE_FSK && settings.fsk_tx == FSK_TX_OFF)
         return "9600";
     if (settings.mode == MODE_FSK && !one_page(f, settings.fsk_dev))
-        return "9600 QRG";
+        return "9600 FREQ";
     return NULL;
 }
 

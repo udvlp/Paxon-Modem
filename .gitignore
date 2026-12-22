@@ -1,9 +1,9 @@
-# Anweisungen und Einstellungen für Claude Code, nur lokal
+# Instructions and settings for Claude Code, local only
 CLAUDE.md
 CLAUDE.local.md
 .claude/
 
-# Erzeugtes: Firmware, Tests, Displaybilder
+# Build output: firmware, tests, pictures of the display
 build/
 target/
 *.elf
@@ -18,7 +18,7 @@ target/
 __pycache__/
 *.pyc
 
-# Editoren und Betriebssystem
+# Editors and operating system
 .vs/
 .vscode/
 .idea/
@@ -28,10 +28,10 @@ Thumbs.db
 desktop.ini
 .DS_Store
 
-# Geheimes
+# Secrets
 .env
 *.pem
 *.key
 
-# Protokolle
+# Logs
 *.log

@@ -34,14 +34,14 @@ enum {
     M_FSK_DEV, M_LIGHT, M_COUNT
 };
 static const char *const menu_name[M_COUNT] = {
-    "Modus", "Leistung", "Bandbreite", "Ablage", "Lautsprecher", "Squelch (FM)", "CTCSS (FM)",
-    "AFSK-Pegel", "AFSK-Twist", "9600-TX (Test)", "9600-Hub", "Licht",
+    "Mode", "Power", "Bandwidth", "Shift", "Speaker", "Squelch (FM)", "CTCSS (FM)",
+    "AFSK level", "AFSK twist", "9600 TX (test)", "9600 deviation", "Light",
 };
 static bool menu, editing;
 static uint8_t item;
 
 static const uint8_t powers[4] = {0x00, 0x10, 0x40, 0xFF};
-static const char *const power_name[4] = {"Minimal", "Klein", "Mittel", "Gross"};
+static const char *const power_name[4] = {"Minimum", "Low", "Medium", "High"};
 static const int32_t shifts[] = {0, -600000, 600000, -1600000, 1600000, -7600000, 7600000, -9400000};
 #define SHIFTS (int)(sizeof shifts / sizeof shifts[0])
 
@@ -59,14 +59,14 @@ static const char *mode_name(void)
 static char *put_ctcss(char *o)
 {
     if (!settings.ctcss)
-        return put_str(o, "Aus");
+        return put_str(o, "Off");
     return put_str(put_num(o, ctcss_tones[settings.ctcss - 1u], 1, 1), " Hz");
 }
 
 static void value_text(unsigned i, char *o)
 {
-    static const char *const fsk_tx[3] = {"Aus", "PLL 1", "PLL 2"};
-    static const char *const lights[3] = {"Aus", "10 s", "An"};
+    static const char *const fsk_tx[3] = {"Off", "PLL 1", "PLL 2"};
+    static const char *const lights[3] = {"Off", "10 s", "On"};
     switch (i) {
     case M_MODE:
         put_str(o, mode_name());
@@ -81,7 +81,7 @@ static void value_text(unsigned i, char *o)
         put_str(put_num(o, settings.shift / 1000, 1, 3), " MHz");
         break;
     case M_SPEAKER:
-        put_str(o, settings.speaker ? "An" : "Aus");
+        put_str(o, settings.speaker ? "On" : "Off");
         break;
     case M_SQUELCH:
         put_num(o, settings.squelch, 1, 0);
@@ -177,7 +177,7 @@ static void change(unsigned i, int d)
 static void draw_menu(void)
 {
     char s[24];
-    lcd_text(0, 0, "Menue");
+    lcd_text(0, 0, "Menu");
     put_num(put_str(put_num(s, item + 1, 1, 0), "/"), M_COUNT, 1, 0);
     lcd_text(93, 0, s);
     lcd_rule(0);
@@ -207,7 +207,7 @@ static void draw_main(void)
     lcd_text(100, 0, s);
     lcd_text(0, 1, "Paxon-Modem");
     if (locked)
-        lcd_text(86, 1, "TASTEN");
+        lcd_text(86, 1, "LOCKED");
     else
         lcd_text(LCD_W - 7u * (sizeof FIRMWARE_VERSION - 1u), 1, FIRMWARE_VERSION);
 
@@ -231,16 +231,17 @@ static void draw_main(void)
     lcd_text(86, 3, power_short[power_index()]);
 
     if (radio_sending()) {
-        lcd_text(0, 4, radio_calling() ? "RUFTON" : "SENDET");
-        lcd_invert(0, 4, 43);
+        const char *what = radio_calling() ? "CALL TONE" : "SENDING";
+        lcd_text(0, 4, what);
+        lcd_invert(0, 4, 7u * strlen(what) + 1u);
     } else {
         const char *lock = radio_tx_lock();
         if (lock) {
-            put_str(put_str(s, "TX AUS: "), lock);
+            put_str(put_str(s, "TX OFF: "), lock);
             lcd_text(0, 4, s);
         } else if (tnc_lost_tx() || tnc_lost_rx() || radio_stats.overruns) {
             uint32_t rx = tnc_lost_rx() + radio_stats.overruns;
-            o = put_num(put_str(s, "VERLUST TX "), (int32_t)(tnc_lost_tx() % 1000u), 1, 0);
+            o = put_num(put_str(s, "LOST TX "), (int32_t)(tnc_lost_tx() % 1000u), 1, 0);
             put_num(put_str(o, " RX "), (int32_t)(rx % 1000u), 1, 0);
             lcd_text(0, 4, s);
         }
