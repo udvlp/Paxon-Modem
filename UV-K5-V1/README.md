@@ -4,6 +4,16 @@ Die Variante der [Firmware für den UV-K5 V3](../UV-K5-V3/README.md) für das ä
 DP32G030, Funkchip BK4819): **Paxon NT** steuert es wie einen PR430. Die Daten gehen über das
 **serielle Programmierkabel** an der Kenwood-Buchse; die USB-C-Buchse des V1 lädt nur.
 
+> **Vorsicht, das V1 ist für die direkte AFSK-Dekodierung nicht gut geeignet. Besser das
+> Paxon-Soundmodem verwenden!**
+>
+> Grund: Beim V3 kommt das Empfangsaudio als analoges Signal am Prozessor an: Er tastet es mit 38,4 kHz
+> ab, und die Firmware demoduliert selbst, kann also Filter, Takt und Entscheiderschwelle an das Signal
+> anpassen. Beim V1 führt keine Audioleitung vom Funkchip (BK4819) zum Prozessor. Dort entscheidet der
+> eingebaute FSK-Empfänger des Chips über jedes Bit, und die Firmware bekommt nur fertige Nullen und
+> Einsen; was er falsch entscheidet, lässt sich nur noch nachträglich korrigieren, etwa mit FX.25, wenn
+> die Gegenstation damit sendet.
+
 | | V1 | V3 |
 |---|---|---|
 | Anschluss | seriell an der Kenwood-Buchse, 57600 Baud | USB-C |
