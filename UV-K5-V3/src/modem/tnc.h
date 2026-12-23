@@ -11,7 +11,9 @@
 #include <stdint.h>
 
 /* Shown on the display and told to the host. */
+#ifndef FIRMWARE_VERSION /* the UV-K5 V1 has its own */
 #define FIRMWARE_VERSION "1.0"
+#endif
 
 enum {
     MODE_FSK = 0x80,  /* 9600 baud */

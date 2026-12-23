@@ -27,7 +27,7 @@ cmake --build $build
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 $bin = Get-Item (Join-Path $build 'uvk5v1-6pack.bin')
 $packed = Join-Path $build 'uvk5v1-6pack.packed.bin'
-& (Join-Path $PSScriptRoot 'pack.ps1') $bin.FullName $packed '6PACK 1.0'
+& (Join-Path $PSScriptRoot 'pack.ps1') $bin.FullName $packed '6PACK 1.1'
 foreach ($f in $bin, (Get-Item $packed)) {
     "{0}: {1} bytes, SHA256 {2}" -f $f.FullName, $f.Length, (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
 }

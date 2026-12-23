@@ -70,4 +70,4 @@ Gegenüber der [Beschreibung des V3](../../UV-K5-V3/docs/PROTOKOLL.md):
 | volle Warteschlange | bremst nicht: Was in die 8192 Bytes nicht passt, wird sofort mit `48 A0` gemeldet |
 | `02` Modus | `80` (FSK 9600) wird nicht übernommen, die Antwort nennt den geltenden Modus |
 | `10` Zustand | Pegel immer 0, der Prozessor sieht das Audio nicht |
-| `21` Version | `UV-K5-V1 6PACK 1.0` |
+| `21` Version | `UV-K5-V1 6PACK 1.1` |
