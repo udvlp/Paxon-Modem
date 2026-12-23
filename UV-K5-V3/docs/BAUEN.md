@@ -35,15 +35,55 @@ so verhält, zeigt erst das Gerät. Paxon NT muss in `..\..\Paxon-NT` liegen, so
 
 Nur für den **UV-K5 V3** (Prozessor PY32F071). Ältere UV-K5 haben einen anderen.
 
-1. **Kalibrierung sichern**, solange die bisherige Firmware noch läuft:
-   https://armel.github.io/uvstudio/#dump-calib (Chrome oder Edge). Diese Firmware liest die
-   Kalibrierung nur, die Sicherung geht mit ihr aber nicht mehr.
+1. **Kalibrierung sichern**, am besten solange die bisherige Firmware noch läuft:
+   https://armel.github.io/uvstudio/#dump-calib (Chrome oder Edge). Mit dieser Firmware geht es ab Version
+   1.1 [genauso](#kalibrierung-sichern-und-zurückspielen).
 2. Gerät ausschalten, in den DFU-Modus bringen (mit gedrückter PTT einschalten), an der
    USB-C-Buchse anstecken, mit einem Kabel von USB-A auf C ([warum](BEDIENUNG.md#in-paxon-nt)).
 3. https://armel.github.io/uvstudio/#flash öffnen und `uvk5v3-6pack.bin` als lokale Datei wählen.
 4. Aus- und wieder einschalten: Das Hauptbild erscheint, Windows meldet eine neue COM-Schnittstelle.
 
-Zurück geht es auf demselben Weg mit der alten Firmware; der Bootloader bleibt unberührt.
+Der Bootloader bleibt unberührt.
+
+## Kalibrierung sichern und zurückspielen
+
+Die Kalibrierung gibt es nur für dieses eine Gerät. Ab Version 1.1 liest und schreibt UV Studio sie auch,
+während diese Firmware läuft. Paxon vorher beenden oder den Port schließen, das Gerät normal einschalten und
+anstecken.
+
+- **Sichern:** https://armel.github.io/uvstudio/#dump-calib, die COM-Schnittstelle des Geräts wählen. Heraus
+  kommt `calibration.dat` mit 512 Bytes.
+- **Zurückspielen:** https://armel.github.io/uvstudio/#restore-calib, nur die Sicherung **desselben Geräts**.
+  Währenddessen nicht ausschalten. Danach startet das Gerät neu.
+
+Geschrieben wird erst, wenn die ganze Sicherung angekommen ist und glaubwürdige Sendeleistungen enthält;
+danach liest die Firmware alles zurück und vergleicht. Meldet UV Studio erst beim letzten Block einen Fehler,
+hat sie die Datei abgelehnt oder das Schreiben ist misslungen. Dass eine Sicherung von einem anderen Gerät
+stammt, erkennt sie nicht.
+
+Bisher nur im Emulator geprüft, nicht mit UV Studio an einem echten Gerät.
+
+## Zurück zur Originalfirmware
+
+1. Die Originalfirmware **7.00.11** für den UV-K5 V3 laden, so wie UV Studio sie benutzt:
+   [quansheng.k5v3.stock.firmware.v7.00.11.bin](https://armel.github.io/uvstudio/assets/factory/quansheng.k5v3.stock.firmware.v7.00.11.bin)
+   (71712 Bytes, SHA256 `f4e5264a6f9a5436a6c75f7b217c60ba002cec04928f247392b9968c5c9458cb`). Dateien
+   `…_publish.bin` von Quansheng sind vermutlich verpackt; UV Studio schreibt eine Datei so, wie sie ist, darum
+   dort keine solche nehmen.
+2. Wie beim [Flashen](#flashen) in den DFU-Modus bringen und die Datei mit
+   https://armel.github.io/uvstudio/#flash schreiben.
+3. Aus- und wieder einschalten.
+
+Die Kalibrierung bleibt dabei, wo sie ist. Kanäle und Einstellungen der Originalfirmware sollten auch noch da
+sein: Diese Firmware schreibt im SPI-Flash sonst nur den Sektor `0x1C8000`, und der ist im Werksabbild von UV
+Studio leer.
+
+War vorher die **Firmware von armel (F4HWN)** auf dem Gerät, hat sie den SPI-Flash anders belegt. Dann erst
+wieder deren Fusion-Version ab 8.0.0 flashen, normal einschalten und in UV Studio *Factory reset* wählen: Das
+stellt SPI-Flash und Originalfirmware her und lässt die Kalibrierung stehen. Direkt aus dieser Firmware
+heraus geht *Factory reset* nicht.
+
+Der Weg ist aus UV Studio und dem Aufbau des Flash abgeleitet und hier nicht an einem Gerät ausprobiert.
 
 ## Der erste Test am Gerät
 
@@ -62,5 +102,5 @@ im Emulator. Reihenfolge, die am wenigsten riskiert:
 ## Speicher
 
 - Flash ab `0x08002800` (118 KB hinter dem Bootloader), RAM 16 KB.
-- SPI-Flash: Kalibrierung bei `0x010000` wird nur gelesen; geschrieben wird allein der Sektor
-  `0x1C8000`, den die Vorlage nicht benutzt.
+- SPI-Flash: geschrieben wird der Sektor `0x1C8000`, den die Vorlage nicht benutzt. Die Kalibrierung bei
+  `0x010000` wird gelesen und nur beim [Zurückspielen](#kalibrierung-sichern-und-zurückspielen) geschrieben.

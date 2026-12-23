@@ -3,7 +3,7 @@
 use devices::pr430::{Mode, Pr430, Radio};
 use devices::sixpack::Sixpack;
 use devices::tnc::{Protocol, TncParams};
-use uvk5v1_paxon_test::{Key, Memory, Setup, frame, fx25};
+use uvk5v1_paxon_test::{Key, Memory, Setup, frame, fx25, tool_answer, tool_packet};
 
 fn params() -> TncParams {
     TncParams { port: "COM9".into(), baudrate: 57600, tx_delay: 25, persistence: 255, slot_time: 1, ..Default::default() }
@@ -818,6 +818,7 @@ fn fm_flat() {
 fn settings_rotate() {
     let mut s = start(afsk(), Memory::Factory);
     let calibration: Vec<u8> = (0x1E00..0x2000).map(|a| s.eeprom(a)).collect();
+    let before: Vec<u8> = (0..0x1D80).map(|a| s.eeprom(a)).collect();
     for _ in 0..11 {
         s.keys(&[Key::Up]);
         s.run(3400);
@@ -826,7 +827,7 @@ fn settings_rotate() {
     assert_eq!(f, 14_480_000 + 11 * 1250);
     assert_eq!(s.stat(4), 11 * 4);
     assert!((0x1D80..0x1E00).step_by(32).all(|a| s.eeprom(a) == 0x36));
-    assert!((0..0x1D80).all(|a| s.eeprom(a) == 0xFF));
+    assert!((0..0x1D80).map(|a| s.eeprom(a)).eq(before));
     assert!((0x1E00..0x2000).map(|a| s.eeprom(a)).eq(calibration));
     drop(s);
     let s = start(Radio::default(), Memory::Kept);
@@ -867,4 +868,188 @@ fn sixpack() {
     }
     s.run(4000);
     same(&s.received, &f);
+}
+
+/// The message that asks for `n` bytes at `at`.
+fn read_message(at: u32, n: u8) -> Vec<u8> {
+    vec![at as u8, (at >> 8) as u8, n, 0, 1, 2, 3, 4]
+}
+
+/// As UV Studio (16 bytes at a time) and k5prog (128) back the calibration up. Neither understands
+/// 6PACK: after the first message there is nothing but answers.
+#[test]
+fn calibration_can_be_backed_up() {
+    let mut s = start(on(438_300_000, Mode::Afsk), Memory::Factory);
+    s.run_alone(300);
+    s.stat_reset();
+    let (number, rest) = tool_answer(&after_6pack(s.tool(0x0514, &[1, 2, 3, 4], 100)));
+    assert_eq!((number, rest.len()), (0x0515, 36));
+    assert_eq!(&rest[..16], b"UV-K5-V1 1.2\0\0\0\0");
+    for (step, wait) in [(16u8, 20), (128, 60)] {
+        for from in [(0u32, 0x2000u32, 0u32)] {
+            for at in (from.0..from.1).step_by(step as usize) {
+                let (number, rest) = tool_answer(&s.tool(0x051B, &read_message(at, step), wait));
+                assert_eq!(number, 0x051C);
+                assert_eq!(rest[..4], [at as u8, (at >> 8) as u8, step, 0]);
+                let want: Vec<u8> = (0..step as u32).map(|i| s.eeprom(from.2 + at - from.0 + i)).collect();
+                assert_eq!(rest[4..], want, "{at:04X}");
+            }
+        }
+    }
+    assert!(s.run_alone(9000).is_empty());
+    report(&s, "backup");
+    // Paxon again
+    s.run(3000);
+    assert_eq!(s.paxon.radio(), (438_300_000, 0, Some(Mode::Afsk)));
+    let f = frames(1, 60);
+    s.air_send(&f[0]);
+    s.run(2000);
+    same(&s.received, &f);
+}
+
+/// What came of 6PACK before the program was heard.
+fn after_6pack(p: Vec<u8>) -> Vec<u8> {
+    let at = p.windows(2).position(|w| w == [0xAB, 0xCD]).expect("an answer");
+    p[at..].to_vec()
+}
+
+/// Nothing outside the calibration is written, nothing beyond the memory is read, and no byte gets to 6PACK, where E0 keys
+/// the transmitter.
+#[test]
+fn backup_programs_do_no_harm() {
+    let mut s = start(on(438_300_000, Mode::Afsk), Memory::Factory);
+    s.run(5000); // the settings are saved
+    let memory = |s: &Setup<Pr430>| (0..0x2000u32).map(|a| s.eeprom(a)).collect::<Vec<_>>();
+    let before = memory(&s);
+    s.tool(0x0514, &[1, 2, 3, 4], 100);
+    let writes = s.stat(4);
+    for at in [0u32, 0x1D80, 0x1DF0, 0xB000] {
+        let mut m = read_message(at, 16);
+        m[3] = 1;
+        m.extend([0x55; 16]);
+        assert!(s.tool(0x051D, &m, 200).is_empty());
+    }
+    assert!(s.tool(0x05DD, &[], 200).is_empty());
+    for (at, n) in [(0x2000u32, 16u8), (0x1FF8, 16), (0xB000, 16), (0x1E00, 0), (0x1E00, 129)] {
+        assert!(s.tool(0x051B, &read_message(at, n), 200).is_empty(), "{at:04X} {n}");
+    }
+    // every byte once, so E0 is among them; damaged; without an end
+    let all: Vec<u8> = (0..=255).collect();
+    assert!(s.tool(0x0777, &all, 200).is_empty());
+    let mut broken = tool_packet(0x051B, &read_message(0x1E00, 16));
+    broken[9] ^= 1;
+    s.raw(&broken);
+    assert!(s.run_alone(300).is_empty());
+    s.raw(&[&[0xAB, 0xCD, 0xFF, 0xFF][..], &[0xE0; 40]].concat());
+    assert!(s.run_alone(300).is_empty());
+    assert!(!s.keyed());
+    // after the gap a new packet counts
+    let (number, _) = tool_answer(&s.tool(0x051B, &read_message(0x1E00, 16), 100));
+    assert_eq!(number, 0x051C);
+    assert_eq!(s.stat(4), writes);
+    assert!(memory(&s) == before);
+    // without a word of the program 6PACK talks again
+    assert!(s.run_alone(14_000).is_empty());
+    assert!(!s.run_alone(3000).is_empty());
+}
+
+/// Restores it piece by piece as UV Studio does, up to the first without an answer: how many had one.
+fn restore(s: &mut Setup<Pr430>, cal: &[u8], at: u32) -> usize {
+    tool_answer(&after_6pack(s.tool(0x0514, &[1, 2, 3, 4], 100)));
+    for (i, piece) in cal.chunks(16).enumerate() {
+        let to = at + 16 * i as u32;
+        let mut m = read_message(to, 16);
+        m[3] = 1;
+        m.extend(piece);
+        let answer = s.tool(0x051D, &m, [200, 30, 3000][i.min(1) + i / 31]);
+        if answer.is_empty() {
+            return i;
+        }
+        let (number, rest) = tool_answer(&answer);
+        assert_eq!((number, &rest[..2]), (0x051E, &[to as u8, (to >> 8) as u8][..]));
+    }
+    cal.len() / 16
+}
+
+/// Around the calibration, itself included.
+fn around(s: &Setup<Pr430>) -> Vec<u8> {
+    (0..0x1D80u32).chain(0x1E00..0x2000).map(|a| s.eeprom(a)).collect()
+}
+
+/// A calibration that got lost comes back with UV Studio, the transmitter with it; what lies beside
+/// it stays.
+#[test]
+fn calibration_can_be_restored() {
+    for at in [0x1E00u32] {
+        let mut s = start(on(438_300_000, Mode::Afsk), Memory::Factory);
+        for a in 0x1C00..0x1D80u32 {
+            s.set_memory(a, a as u8 ^ 0x5A);
+        }
+        let good = around(&s);
+        let cal: Vec<u8> = (0x1E00u32..0x1E00u32 + 0x200).map(|a| s.eeprom(a)).collect();
+        for a in 0x1E00u32..0x1E00u32 + 0x200 {
+            s.set_memory(a, 0xFF);
+        }
+        s.crash(true); // starts anew
+        s.run(6000);
+        s.send(&frames(1, 40));
+        s.run(3000);
+        assert!(s.heard().is_empty());
+        s.allow_restore();
+        assert_eq!(restore(&mut s, &cal, at), 32);
+        assert!(around(&s) == good);
+        report(&s, "restore");
+        s.tool(0x05DD, &[], 1000);
+        s.run(6000);
+        assert_eq!(s.paxon.radio(), (438_300_000, 0, Some(Mode::Afsk)));
+        let f = frames(2, 40);
+        s.send(&f);
+        s.run(4000);
+        same(&s.heard(), &f);
+    }
+}
+
+/// The same calibration again: no page is touched. The emulator would refuse it.
+#[test]
+fn restoring_the_same_writes_nothing() {
+    let mut s = start(on(438_300_000, Mode::Afsk), Memory::Factory);
+    s.run(5000); // the settings are saved
+    let writes = s.stat(4);
+    let cal: Vec<u8> = (0x1E00u32..0x1E00u32 + 0x200).map(|a| s.eeprom(a)).collect();
+    assert_eq!(restore(&mut s, &cal, 0x1E00), 32);
+    assert_eq!(s.stat(4), writes);
+}
+
+/// An empty file, one of something else, one without its start, a program that did not say hello:
+/// nothing is written (the emulator would refuse it), and 6PACK goes on.
+#[test]
+fn no_wrong_calibration_gets_written() {
+    let mut s = start(on(438_300_000, Mode::Afsk), Memory::Factory);
+    s.run(5000);
+    let before = around(&s);
+    let cal: Vec<u8> = (0x1E00u32..0x1E00u32 + 0x200).map(|a| s.eeprom(a)).collect();
+    assert_eq!(restore(&mut s, &[0xFF; 512], 0x1E00), 31);
+    assert_eq!(restore(&mut s, &[0; 512], 0x1E00), 31);
+    let text: Vec<u8> = (0..512u32).map(|i| b"6PACK firmware "[i as usize % 15] ^ (i / 7) as u8).collect();
+    assert_eq!(restore(&mut s, &text, 0x1E00), 31);
+    // the last piece without the first ones
+    assert_eq!(restore(&mut s, &cal[16..], 0x1E10), 31);
+    let mut m = read_message(0x1E00, 16);
+    m[4] = 9; // not the four bytes of the greeting
+    m.extend(&cal[..16]);
+    assert!(s.tool(0x051D, &m, 100).is_empty());
+    // one that says it has more than it has, one across the end
+    let mut m = read_message(0x1E00, 32);
+    m.extend(&cal[..16]);
+    assert!(s.tool(0x051D, &m, 100).is_empty());
+    let mut m = read_message(0x1FF0, 32);
+    m.extend(&cal[..32]);
+    assert!(s.tool(0x051D, &m, 100).is_empty());
+    // Paxon comes in between and sends: the collected pieces are gone, its frames are not
+    assert_eq!(restore(&mut s, &cal[..256], 0x1E00), 16);
+    let f = frames(3, 100);
+    s.send(&f);
+    s.run(8000);
+    same(&s.heard(), &f);
+    assert!(around(&s) == before);
 }

@@ -349,7 +349,9 @@ static struct {
     uint64_t busy;
     uint32_t writes;
 } e;
+static bool eeprom_open; /* the test restores the calibration */
 #define SETTINGS 0x1D80u
+#define CALIBRATION 0x1E00u
 
 static void eeprom_clock(bool rise, bool sda)
 {
@@ -409,7 +411,9 @@ static void eeprom_clock(bool rise, bool sda)
 static void eeprom_edge(bool stop)
 {
     if (stop && e.state == E_WRITE && e.n) {
-        if (e.at < SETTINGS || e.at + e.n > SETTINGS + 0x80 || e.at / 32 != (e.at + e.n - 1) / 32)
+        bool in = e.at >= SETTINGS && e.at + e.n <= SETTINGS + 0x80;
+        in = in || (eeprom_open && e.at >= CALIBRATION && e.at + e.n <= 0x2000);
+        if (!in || e.at / 32 != (e.at + e.n - 1) / 32)
             fail("EEPROM: writes %u bytes at %04x", e.n, e.at);
         else
             memcpy(eeprom + e.at, e.page, e.n);
@@ -1131,9 +1135,13 @@ void emu_init(const uint8_t *image, uint32_t len, int memory, uint32_t baud)
     for (unsigned i = 0; i < sizeof ram; i++)
         ram[i] = (uint8_t)(i * 37 + 11); /* anything but zero */
     memset(&e, 0, sizeof e);
+    eeprom_open = false;
     if (memory != 2)
         memset(eeprom, 0xFF, sizeof eeprom);
     if (memory == 1) {
+        for (unsigned i = 0; i < sizeof eeprom; i++)
+            if (i < 0x1D80 || i >= 0x1E00)
+                eeprom[i] = (uint8_t)(i * 7 + (i >> 8)); /* every place different */
         static const uint8_t p[3][3] = {{40, 42, 45}, {70, 74, 80}, {120, 126, 134}};
         for (unsigned b = 0; b < 7; b++)
             memcpy(eeprom + 0x1ED0 + b * 16, p, 9);
@@ -1267,6 +1275,8 @@ void emu_battery(double v) { battery_v = v; }
 uint32_t emu_bk(uint32_t reg) { return bk[reg & 127]; }
 int emu_keyed(void) { return bk_keyed(); }
 int emu_speaker(void) { return (g_out[PC] & 0x10u) != 0; }
+void emu_calibration_open(void) { eeprom_open = true; }
+void emu_set_eeprom(uint32_t a, uint32_t v) { eeprom[a & 0x1FFF] = (uint8_t)v; }
 uint32_t emu_eeprom(uint32_t a) { return eeprom[a & 0x1FFF]; }
 /* 128 x 64, one byte per pixel */
 void emu_lcd(uint8_t *to)

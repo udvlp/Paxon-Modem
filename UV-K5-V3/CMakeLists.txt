@@ -39,6 +39,7 @@ add_executable(${NAME}
     src/modem/hdlc.c
     src/modem/demod.c
     src/modem/tnc.c
+    src/modem/backup.c
     src/drv/hw.c
     src/drv/bk4829.c
     src/drv/flash.c

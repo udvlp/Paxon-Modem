@@ -102,6 +102,7 @@ bool hdlc_rx_busy(const hdlc_rx_t *h)
 /* Each frame: length low, length high, TXDELAY, bytes. */
 static uint8_t q_buf[TXQ_SIZE];
 static volatile uint32_t q_w, q_r;
+static bool q_lent; /* main loop only */
 
 #define Q(i) q_buf[(i) & (TXQ_SIZE - 1u)]
 #if defined(__GNUC__)
@@ -113,6 +114,7 @@ static volatile uint32_t q_w, q_r;
 void txq_init(void)
 {
     q_w = q_r = 0;
+    q_lent = false;
 }
 
 bool txq_empty(void)
@@ -125,6 +127,7 @@ bool txq_put(const uint8_t *frame, unsigned len, uint8_t txdelay)
     uint32_t w = q_w;
     if (TXQ_SIZE - (w - q_r) < len + 3u)
         return false;
+    q_lent = false;
     Q(w) = (uint8_t)len;
     Q(w + 1u) = (uint8_t)(len >> 8);
     Q(w + 2u) = txdelay;
@@ -151,6 +154,17 @@ void txq_drop(void)
 {
     if (!txq_empty())
         q_r = q_r + 3u + q_len();
+}
+
+uint8_t *txq_lend(void)
+{
+    q_lent = txq_empty();
+    return q_lent ? q_buf : NULL;
+}
+
+bool txq_lent(void)
+{
+    return q_lent;
 }
 
 /* ------------------------------------------------------------------ sender ---- */

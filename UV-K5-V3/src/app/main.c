@@ -2,8 +2,12 @@
  *
  * 6PACK firmware of the UV-K5 V3 for Paxon NT: brings the parts together.
  */
+#include <stddef.h>
+
+#include "backup.h"
 #include "bk4829.h"
 #include "flash.h"
+#include "hdlc.h"
 #include "hw.h"
 #include "lcd.h"
 #include "radio.h"
@@ -17,7 +21,59 @@
 
 bool port_write(const uint8_t *data, unsigned len)
 {
+    return backup_active() || usb_write(data, len);
+}
+
+bool port_answer(const uint8_t *data, unsigned len)
+{
     return usb_write(data, len);
+}
+
+/* The original firmware shows it at 0x1E00, armel's from version 5 on at 0xB000. */
+uint32_t port_calibration_at(uint32_t addr)
+{
+    return addr >= 0xB000u ? addr - 0xB000u : addr - 0x1E00u;
+}
+
+/* The flash erases whole sectors: what else is in this one has to be written again as well. */
+static uint8_t *sector;
+_Static_assert(TXQ_SIZE >= FLASH_SECTOR, "a sector does not fit into the queue");
+
+uint8_t *port_restore_begin(void)
+{
+    sector = radio_sending() ? NULL : txq_lend();
+    if (sector)
+        flash_read(FLASH_CALIBRATION, sector, FLASH_SECTOR);
+    return sector;
+}
+
+bool port_restore_ready(void)
+{
+    return txq_lent();
+}
+
+restore_t port_restore(void)
+{
+    if (radio_sending() || !txq_lent())
+        return RESTORE_FAILED;
+    return flash_write_calibration(sector) ? RESTORE_DONE : RESTORE_FAILED;
+}
+
+void port_restart(void)
+{
+    __disable_irq();
+    TIM3->CR1 = 0;
+    bk_off();
+    NVIC_SystemReset();
+}
+
+bool port_memory(uint32_t addr, uint8_t *to, unsigned n)
+{
+    uint32_t at = port_calibration_at(addr);
+    if (at >= CALIBRATION_SIZE || n > CALIBRATION_SIZE - at)
+        return false;
+    flash_read(FLASH_CALIBRATION + at, to, n);
+    return true;
 }
 
 int main(void)
@@ -39,9 +95,10 @@ int main(void)
         uint32_t ms = ms_ticks;
         radio_poll(ms);
         usb_poll(ms);
+        backup_poll(ms);
         uint8_t b;
         unsigned n = 0;
-        for (; n < HOST_BYTES && usb_peek(&b) && tnc_input(b); n++)
+        for (; n < HOST_BYTES && usb_peek(&b) && (backup_input(b) || tnc_input(b)); n++)
             usb_pop();
         tnc_poll(ms);
         ui_poll(ms);
@@ -55,8 +112,5 @@ int main(void)
 /* Out of order: the transmitter off, then from the start. */
 void HardFault_Handler(void)
 {
-    __disable_irq();
-    TIM3->CR1 = 0;
-    bk_off();
-    NVIC_SystemReset();
+    port_restart();
 }

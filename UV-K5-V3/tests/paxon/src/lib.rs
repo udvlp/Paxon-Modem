@@ -36,6 +36,9 @@ unsafe extern "C" {
     fn emu_ptt(on: i32);
     fn emu_battery(v: f64);
     fn emu_bk(reg: u32) -> u32;
+    fn emu_nor(a: u32) -> u32;
+    fn emu_set_nor(a: u32, v: u32);
+    fn emu_calibration_open();
     fn emu_keyed() -> i32;
     fn emu_lcd(to: *mut u8);
     fn emu_stat(i: i32) -> u32;
@@ -264,6 +267,24 @@ impl<P: Protocol> Setup<P> {
         buf.truncate(n);
         buf
     }
+    /// A program for the calibration sends this message (number and the rest) instead of Paxon; what
+    /// the radio sends within `ms`.
+    pub fn tool(&mut self, number: u16, rest: &[u8], ms: u32) -> Vec<u8> {
+        let p = tool_packet(number, rest);
+        unsafe { emu_host(p.as_ptr(), p.len() as u32) };
+        self.run_alone(ms)
+    }
+    pub fn set_memory(&mut self, a: u32, v: u8) {
+        unsafe { emu_set_nor(a, v.into()) }
+    }
+    /// From now on the firmware may write the calibration: the user wants it.
+    pub fn allow_restore(&mut self) {
+        unsafe { emu_calibration_open() }
+    }
+    /// Bytes for the radio as they are.
+    pub fn raw(&mut self, p: &[u8]) {
+        unsafe { emu_host(p.as_ptr(), p.len() as u32) };
+    }
     /// The priority byte the radio has sent last.
     pub fn state(&self) -> u8 {
         *self.from_radio.iter().rev().find(|b| *b & 0xC0 == 0x80).unwrap()
@@ -310,6 +331,9 @@ impl<P: Protocol> Setup<P> {
     pub fn bk(&self, reg: u32) -> u32 {
         unsafe { emu_bk(reg) }
     }
+    pub fn nor(&self, a: u32) -> u8 {
+        unsafe { emu_nor(a) as u8 }
+    }
     pub fn keyed(&self) -> bool {
         unsafe { emu_keyed() != 0 }
     }
@@ -334,6 +358,41 @@ impl<P: Protocol> Setup<P> {
         std::fs::write(format!("{dir}/{name}.pbm"), s).unwrap();
         px
     }
+}
+
+/// A packet of the programs that back up the calibration, as they send it.
+pub fn tool_packet(number: u16, rest: &[u8]) -> Vec<u8> {
+    let mut m = [number.to_le_bytes(), (rest.len() as u16).to_le_bytes()].concat();
+    m.extend(rest);
+    let mut p = [&[0xAB, 0xCD][..], &(m.len() as u16).to_le_bytes()].concat();
+    let mut crc = 0u16;
+    for b in &m {
+        crc ^= u16::from(*b) << 8;
+        for _ in 0..8 {
+            crc = if crc & 0x8000 != 0 { crc << 1 ^ 0x1021 } else { crc << 1 };
+        }
+    }
+    m.extend(crc.to_le_bytes());
+    p.extend(tool_mask(&m));
+    p.extend([0xDC, 0xBA]);
+    p
+}
+
+fn tool_mask(m: &[u8]) -> Vec<u8> {
+    let table = *b"\x16\x6C\x14\xE6\x2E\x91\x0D\x40\x21\x35\xD5\x40\x13\x03\xE9\x80";
+    m.iter().zip(table.iter().cycle()).map(|(b, t)| b ^ t).collect()
+}
+
+/// The answer: exactly one packet, nothing around it. Number and the rest.
+pub fn tool_answer(p: &[u8]) -> (u16, Vec<u8>) {
+    assert!(p.len() >= 12 && p[..2] == [0xAB, 0xCD], "{p:02X?}");
+    let n = p[2] as usize | (p[3] as usize) << 8;
+    assert_eq!(p.len(), n + 8);
+    assert_eq!(p[n + 6..], [0xDC, 0xBA]);
+    let m = tool_mask(&p[4..n + 6]);
+    assert_eq!(m[n..], [0xFF, 0xFF]);
+    assert_eq!(m[2] as usize | (m[3] as usize) << 8, n - 4);
+    (m[0] as u16 | (m[1] as u16) << 8, m[4..n].to_vec())
 }
 
 /// An AX.25 UI frame.

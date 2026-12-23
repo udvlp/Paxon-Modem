@@ -4,7 +4,7 @@
 Licensed under the Apache License 2.0, see LICENSE.
 
 Parts of src/drv and src/app (board set-up, register values and sequences of the BK4829, display
-set-up, fonts, key matrix, USB descriptors) are derived from
+set-up, fonts, key matrix, USB descriptors) and the packet format in src/modem/backup.c are derived from
 
   https://github.com/armel/uv-k1-k5v3-firmware-custom
   commit 2e7f5a1b9349c5dcaf8d68315204d80c4c3382b9, Apache License 2.0

@@ -16,6 +16,7 @@ set(V3 ${CMAKE_SOURCE_DIR}/../UV-K5-V3/src)
 add_executable(${NAME}
     ${V3}/modem/hdlc.c
     ${V3}/modem/tnc.c
+    ${V3}/modem/backup.c
     ${V3}/drv/font.c
     src/drv/startup.c
     src/drv/hw.c
@@ -35,8 +36,9 @@ target_include_directories(${NAME} PRIVATE src/drv src/app ${V3}/modem)
 target_include_directories(${NAME} SYSTEM PRIVATE vendor/bsp vendor/cmsis)
 target_compile_definitions(${NAME} PRIVATE
     ARMCM0
-    FIRMWARE_VERSION="1.1" # also in build.ps1 (packed image) and docs/BEDIENUNG.md
-    VERSION_TEXT="UV-K5-V1 6PACK 1.1"
+    FIRMWARE_VERSION="1.2" # also in build.ps1 (packed image) and docs/BEDIENUNG.md
+    VERSION_TEXT="UV-K5-V1 6PACK 1.2"
+    BACKUP_NAME="UV-K5-V1 1.2"
     # nothing can hold the host back: all it sends in one go (8 KB) has to fit
     TXQ_SIZE=8192u
 )

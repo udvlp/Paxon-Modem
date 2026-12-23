@@ -26,13 +26,22 @@ Paxon-Soundmodem verwenden. Das Empfangsaudio erreicht dort den Prozessor nicht
 ## Loslegen
 
 1. Fertige Firmware aus den [Releases](https://github.com/udvlp/Paxon-Modem/releases) laden.
-2. **Zuerst die Kalibrierung des Geräts sichern**, das geht mit dieser Firmware nicht mehr. Dann flashen:
+2. **Zuerst die Kalibrierung des Geräts sichern**, es gibt sie nur einmal. Dann flashen:
    [V3](UV-K5-V3/docs/BAUEN.md#flashen), [V1](UV-K5-V1/docs/BAUEN.md#flashen).
 3. In Paxon NT einen Port mit dem Gerätetyp **PR430** auf der COM-Schnittstelle anlegen:
    [V3](UV-K5-V3/docs/BEDIENUNG.md#in-paxon-nt), [V1](UV-K5-V1/docs/BEDIENUNG.md#in-paxon-nt).
 4. Die ersten Sendeversuche an einem Dummyload machen, mit der kleinsten Leistung.
 
 Der Sender arbeitet nur in 144–146 und 430–440 MHz.
+
+Kalibrierung sichern und zurückspielen, während diese Firmware läuft (V3 ab 1.1, V1 ab 1.2):
+[V3](UV-K5-V3/docs/BAUEN.md#kalibrierung-sichern-und-zurückspielen),
+[V1](UV-K5-V1/docs/BAUEN.md#kalibrierung-sichern-und-zurückspielen).
+
+## Zurück zur Originalfirmware
+
+Das geht wie das Flashen, die Kalibrierung bleibt dabei stehen:
+[V3](UV-K5-V3/docs/BAUEN.md#zurück-zur-originalfirmware), [V1](UV-K5-V1/docs/BAUEN.md#zurück-zur-originalfirmware).
 
 ## Selbst bauen
 

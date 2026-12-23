@@ -51,7 +51,7 @@ Alle Zahlen mit dem höchsten Byte zuerst.
 | `03` Leistung | ein Byte | keine |
 | `10` Zustand | – | ungefragt alle 500 ms: S-Wert 0–63 (−125 bis −50 dBm), Mitte `80`, Pegel |
 | `20` Frequenz in Hz | leer: Frage; sonst Empfang (32 Bit, Hz), Ablage (32 Bit mit Vorzeichen, Hz) | dieselbe Form |
-| `21` Version | – | Text, `UV-K5-V3 6PACK 1.0` |
+| `21` Version | – | Text, `UV-K5-V3 6PACK 1.1` |
 
 `20` und `21` sind **eigene Erweiterungen**, die der PR430 nicht kennt: Das Kommando `01` kann 2 m
 nicht ausdrücken. Paxon NT benutzt `20` in der Version **nach 4.0.4045**: Es fragt damit, wenn in den
@@ -67,3 +67,32 @@ Kommando kam. Ein normaler 6PACK-Treiber sieht die Erweiterungen so nie.
 
 Leistung: `00`–`07` minimal (4/25 des kleinen Werts), `08`–`1F` klein, `20`–`9F` mittel, ab `A0` groß,
 jeweils aus der Werkskalibrierung des Geräts.
+
+## Kalibrierung sichern und zurückspielen
+
+Am selben Anschluss antwortet die Firmware den Programmen, mit denen man die Kalibrierung eines Quansheng
+sichert und zurückspielt (UV Studio, k5prog). Ihre Pakete beginnen mit `AB CD`; das kommt in 6PACK nicht vor.
+Format: `AB CD`, Länge (16 Bit), Nachricht, CRC-16/XMODEM darüber, `DC BA`; Nachricht und CRC sind mit einer
+festen Tabelle XOR-verknüpft (`src/modem/backup.c`). Hier steht das **niedrige Byte zuerst**. In den Antworten
+steht statt der CRC `FFFF`, wie bei der Originalfirmware.
+
+| Nachricht | Inhalt | Antwort |
+|---|---|---|
+| `0514` Anmeldung | 4 beliebige Bytes | `0515`: Name und Version in 16 Bytes, dann 20 Nullen |
+| `051B` Lesen | Adresse (16 Bit), Länge (1 bis 128), `00`, 4 Bytes | `051C`: Adresse, Länge, `00`, Daten |
+| `051D` Schreiben | Adresse, Länge (Vielfaches von 16, bis 128), ein Byte, die 4 Bytes der Anmeldung, Daten | `051E`: Adresse, `0000` |
+| `05DD` Neustart | – | keine; nur nach dem Zurückspielen |
+
+- Zu lesen sind nur die 512 Bytes der Kalibrierung, unter `1E00` (Originalfirmware) und `B000` (armels
+  Firmware ab 5.0). Beim V1 ist es das ganze EEPROM, `0000` bis `1FFF`, die Kalibrierung nur unter `1E00`.
+- **Zu schreiben ist nur die Kalibrierung, und nur ganz:** Die Stücke werden im Speicher der leeren
+  Sendewarteschlange gesammelt und einzeln bestätigt. Sind alle 32 da, prüft die Firmware, ob in einem der
+  beiden Bänder die Leistungswerte steigen, schreibt, was sich geändert hat, und vergleicht. Erst dann kommt
+  die Antwort auf das letzte Stück; bleibt sie aus, ist nichts oder nicht alles geschrieben.
+- Eine neue Anmeldung, jedes 6PACK-Byte und 15 s Stille verwerfen, was gesammelt ist. Ist geschrieben worden,
+  startet das Gerät dann neu, auch ohne `05DD`.
+- Alles andere bleibt ohne Antwort, auch wenn gerade gesendet wird.
+- Diese Programme verstehen kein 6PACK. Ab ihrem ersten gültigen Paket schweigt es deshalb, bis 15 s lang
+  keines mehr kommt oder der PC wieder etwas anderes schickt, etwa `E8`.
+- Kein Byte aus einem solchen Paket gelangt zu 6PACK, auch nicht aus einem beschädigten: Dort würde `E0` den
+  Sender einschalten.

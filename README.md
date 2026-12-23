@@ -31,13 +31,22 @@ example with FX.25 if the other station transmits it.
 ## Getting started
 
 1. Download the firmware from the [releases](https://github.com/udvlp/Paxon-Modem/releases).
-2. **Back up the radio's calibration first**; this firmware cannot do that any more. Then flash:
+2. **Back up the radio's calibration first**; there is only one of it. Then flash:
    [V3](UV-K5-V3/docs/BAUEN.md#flashen), [V1](UV-K5-V1/docs/BAUEN.md#flashen).
 3. In Paxon NT add a port with the device type **PR430** on the COM port:
    [V3](UV-K5-V3/docs/BEDIENUNG.md#in-paxon-nt), [V1](UV-K5-V1/docs/BEDIENUNG.md#in-paxon-nt).
 4. Make the first transmissions into a dummy load, at the lowest power.
 
 The transmitter only works in 144–146 and 430–440 MHz.
+
+Backing up and restoring the calibration while this firmware runs (V3 from 1.1, V1 from 1.2):
+[V3](UV-K5-V3/docs/BAUEN.md#kalibrierung-sichern-und-zurückspielen),
+[V1](UV-K5-V1/docs/BAUEN.md#kalibrierung-sichern-und-zurückspielen).
+
+## Back to the original firmware
+
+This works like flashing, and the calibration stays in place:
+[V3](UV-K5-V3/docs/BAUEN.md#zurück-zur-originalfirmware), [V1](UV-K5-V1/docs/BAUEN.md#zurück-zur-originalfirmware).
 
 ## Building it yourself
 

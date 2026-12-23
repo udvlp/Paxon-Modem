@@ -130,14 +130,23 @@ bool eeprom_read(uint32_t addr, void *to, unsigned n)
     return ok;
 }
 
-void eeprom_write_settings(uint32_t offset, const void *page)
+static void write_page(uint32_t addr, const uint8_t *p)
 {
-    const uint8_t *p = page;
-    if (offset % EEPROM_PAGE || offset >= EEPROM_SETTINGS_SIZE)
-        return;
-    bool ok = address(EEPROM_SETTINGS + offset);
+    bool ok = address(addr);
     for (unsigned i = 0; ok && i < EEPROM_PAGE; i++)
         ok = put(p[i]);
     eeprom_bus_stop();
     delay_ms(8);
+}
+
+void eeprom_write_settings(uint32_t offset, const void *page)
+{
+    if (offset % EEPROM_PAGE == 0u && offset < EEPROM_SETTINGS_SIZE)
+        write_page(EEPROM_SETTINGS + offset, page);
+}
+
+void eeprom_write_calibration(uint32_t offset, const void *page)
+{
+    if (offset % EEPROM_PAGE == 0u && offset < EEPROM_SIZE - EEPROM_CALIBRATION)
+        write_page(EEPROM_CALIBRATION + offset, page);
 }

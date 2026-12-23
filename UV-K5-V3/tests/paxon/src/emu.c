@@ -247,7 +247,9 @@ static bool lcd_lit;
 static uint8_t *nor;
 static uint32_t nor_n, nor_cmd, nor_addr, nor_writes;
 static bool nor_wel;
+static bool nor_open; /* the test restores the calibration */
 #define SETTINGS 0x1C8000u
+#define CALIBRATION 0x010000u
 
 static uint8_t nor_xfer(uint8_t v)
 {
@@ -267,10 +269,11 @@ static uint8_t nor_xfer(uint8_t v)
         if (n == 3 && (nor_cmd == 0x02 || nor_cmd == 0x20)) {
             if (!nor_wel)
                 fail("flash write without enable");
-            if ((nor_addr & ~0xFFFu) != SETTINGS)
+            uint32_t sector = nor_addr & ~0xFFFu;
+            if (sector != SETTINGS && !(sector == CALIBRATION && nor_open))
                 fail("flash write at %06x", nor_addr);
             else if (nor_cmd == 0x20)
-                memset(nor + SETTINGS, 0xFF, 0x1000);
+                memset(nor + sector, 0xFF, 0x1000);
             nor_wel = false;
             nor_writes++;
         }
@@ -1194,6 +1197,8 @@ void emu_init(const uint8_t *image, uint32_t len, int nor_flash, int dtr)
     if (nor_flash != 2)
         memset(nor, 0xFF, 1 << 21);
     if (nor_flash == 1) {
+        for (unsigned i = 0; i < 0x200; i++)
+            nor[0x10000 + i] = (uint8_t)(i * 7 + (i >> 8)); /* every place different */
         static const uint8_t p[3][3] = {{40, 42, 45}, {70, 74, 80}, {120, 126, 134}};
         for (unsigned b = 0; b < 7; b++)
             memcpy(nor + 0x100D0 + b * 16, p, 9);
@@ -1224,6 +1229,7 @@ void emu_init(const uint8_t *image, uint32_t len, int nor_flash, int dtr)
     max_round = max_tim_isr = max_bias = 0;
     isr_cycles = slept = slept_since = 0;
     nor_writes = 0;
+    nor_open = false;
     key_col = -1;
     ptt = false;
     min_scl = 1000000;
@@ -1318,6 +1324,9 @@ uint32_t emu_air_heard(uint8_t *to, uint32_t max)
 void emu_key(int col, int row) { key_col = col; key_row = row; }
 void emu_ptt(int on) { ptt = on != 0; }
 void emu_battery(double v) { battery_v = v; }
+void emu_calibration_open(void) { nor_open = true; }
+void emu_set_nor(uint32_t a, uint32_t v) { nor[a & 0x1FFFFF] = (uint8_t)v; }
+uint32_t emu_nor(uint32_t a) { return nor[a & 0x1FFFFF]; }
 uint32_t emu_bk(uint32_t reg) { return bk[reg & 127]; }
 int emu_keyed(void) { return bk_keyed(); }
 int emu_light(void) { return lcd_lit; }

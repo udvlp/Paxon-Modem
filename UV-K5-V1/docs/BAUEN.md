@@ -37,15 +37,58 @@ Nur für den **UV-K5 V1** (Prozessor DP32G030). Das Image des V3 läuft hier nic
 Nötig ist das Programmierkabel für die Kenwood-Buchse, dazu Chrome oder Edge. Über die USB-C-Buchse geht es
 nicht.
 
-1. **EEPROM sichern**, solange die bisherige Firmware noch läuft: Darin liegt die Kalibrierung, die es nur
-   für dieses eine Gerät gibt. Zum Beispiel mit [k5prog](https://github.com/sq5bpf/k5prog). Diese Firmware
-   liest die Kalibrierung nur, die Sicherung geht mit ihr aber nicht mehr.
+1. **EEPROM sichern**, am besten solange die bisherige Firmware noch läuft: Darin liegt die Kalibrierung, die
+   es nur für dieses eine Gerät gibt. Zum Beispiel mit [k5prog](https://github.com/sq5bpf/k5prog). Mit dieser
+   Firmware geht es ab Version 1.2 [auch](#kalibrierung-sichern-und-zurückspielen).
 2. Gerät ausschalten, mit gedrückter PTT einschalten: Die Taschenlampe leuchtet, das Display bleibt leer.
    Kabel anstecken.
 3. https://armel.github.io/uvtools/ öffnen und `uvk5v1-6pack.packed.bin` flashen.
 4. Aus- und wieder einschalten: Das Hauptbild erscheint.
 
-Zurück geht es auf demselben Weg mit der alten Firmware; der Bootloader bleibt unberührt.
+Der Bootloader bleibt unberührt.
+
+## Kalibrierung sichern und zurückspielen
+
+Ab Version 1.2 geht beides, während diese Firmware läuft. Paxon vorher beenden oder den Port schließen, das
+Gerät normal einschalten, Kabel anstecken.
+
+**Mit UV Studio** (Chrome oder Edge), nur die Kalibrierung: Es benutzt 38400 Baud, darum vorher im Menü
+`Baud rate` auf 38400 stellen und danach wieder auf 57600, sonst findet Paxon das Gerät nicht.
+
+- Sichern: https://armel.github.io/uvstudio/#dump-calib. Heraus kommt `calibration.dat` mit 512 Bytes. UV Studio
+  hält das Gerät dabei für ein UV-K1 oder UV-K5 V3.
+- Zurückspielen: https://armel.github.io/uvstudio/#restore-calib, nur die Sicherung **desselben Geräts**.
+  Währenddessen nicht ausschalten. Danach startet das Gerät neu.
+
+**Mit k5prog** das ganze EEPROM sichern, ohne die Baudrate umzustellen:
+`k5prog -r -s 57600 -p <Port> -f eeprom.raw`. Zurückspielen kann k5prog mit dieser Firmware nicht: Es schreibt
+immer auch andere Bereiche, und die nimmt sie nicht an.
+
+Geschrieben wird erst, wenn die ganze Kalibrierung angekommen ist und glaubwürdige Sendeleistungen enthält;
+danach liest die Firmware alles zurück und vergleicht. Meldet UV Studio erst beim letzten Block einen Fehler,
+hat sie die Datei abgelehnt oder das Schreiben ist misslungen. Dass eine Sicherung von einem anderen Gerät
+stammt, erkennt sie nicht.
+
+Bisher nur im Emulator geprüft, nicht mit diesen Programmen an einem echten Gerät.
+
+## Zurück zur Originalfirmware
+
+1. Die Originalfirmware laden. Ein Archiv ist
+   [amnemonic/Quansheng_UV-K5_Firmware](https://github.com/amnemonic/Quansheng_UV-K5_Firmware/tree/main/firmware),
+   Dateien `k5_v2.01.…_publish.bin`; die neueste dort für den UV-K5 ist 2.01.39. Offiziell gibt es sie bei
+   [Quansheng](https://en.qsfj.com/support/downloads/3002).
+2. Die **erste Ziffer der Version muss zum Bootloader passen**: 2 beim UV-K5, 3 beim UV-K5(8) und UV-K6, 4 beim
+   UV-5R Plus. Sonst bricht das Flashprogramm ab. `7.…` ist für das V3 und `k5_py030…` für das V2, beide laufen
+   hier nicht.
+3. Wie beim [Flashen](#flashen) mit gedrückter PTT einschalten und die Datei mit
+   https://armel.github.io/uvtools/ schreiben. Es nimmt die `_publish.bin`, wie sie ist.
+4. Aus- und wieder einschalten.
+
+Kalibrierung, Kanäle und Einstellungen liegen im EEPROM und bleiben stehen: Diese Firmware schreibt dort sonst
+nur `0x1D80` bis `0x1DFF`, und das benutzt die Originalfirmware nach den bekannten
+[Beschreibungen](https://github.com/sq5bpf/uvk5-reverse-engineering) nicht.
+
+Der Weg ist hier nicht an einem Gerät ausprobiert.
 
 ## Der erste Test am Gerät
 
@@ -76,5 +119,6 @@ Frames gehen als normales AX.25 hinaus.
 ## Speicher
 
 - Flash ab 0, 60 KB; der Bootloader liegt dahinter. RAM 16 KB.
-- EEPROM: Kalibrierung `0x1E00`–`0x1FFF` wird nur gelesen; geschrieben wird allein `0x1D80`–`0x1DFF`, hinter
-  dem, was quansheng-packet benutzt.
+- EEPROM: geschrieben wird `0x1D80`–`0x1DFF`, hinter dem, was quansheng-packet benutzt. Die Kalibrierung
+  `0x1E00`–`0x1FFF` wird gelesen und nur beim [Zurückspielen](#kalibrierung-sichern-und-zurückspielen)
+  geschrieben.

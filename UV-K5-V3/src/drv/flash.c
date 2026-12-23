@@ -97,25 +97,57 @@ void flash_read(uint32_t addr, void *to, uint32_t n)
     CS_HIGH();
 }
 
-void flash_program_settings(uint32_t offset, const void *from, uint32_t n)
+static void program(uint32_t addr, const uint8_t *p, uint32_t n)
 {
-    const uint8_t *p = from;
-    if (n == 0u || offset >= FLASH_SECTOR || offset % 256u + n > 256u)
-        return;
     wait_ready();
     write_enable();
-    command(0x02, FLASH_SETTINGS + offset);
+    command(0x02, addr);
     while (n--)
         xfer(*p++);
     CS_HIGH();
     wait_ready();
 }
 
-void flash_erase_settings(void)
+static void erase(uint32_t sector)
 {
     wait_ready();
     write_enable();
-    command(0x20, FLASH_SETTINGS);
+    command(0x20, sector);
     CS_HIGH();
     wait_ready();
+}
+
+void flash_program_settings(uint32_t offset, const void *from, uint32_t n)
+{
+    if (n == 0u || offset >= FLASH_SECTOR || offset % 256u + n > 256u)
+        return;
+    program(FLASH_SETTINGS + offset, from, n);
+}
+
+void flash_erase_settings(void)
+{
+    erase(FLASH_SETTINGS);
+}
+
+static bool same(uint32_t addr, const uint8_t *p, uint32_t n)
+{
+    bool same = true;
+    wait_ready();
+    command(0x03, addr);
+    while (n--)
+        same &= xfer(0xFF) == *p++;
+    CS_HIGH();
+    return same;
+}
+
+bool flash_write_calibration(const uint8_t sector[FLASH_SECTOR])
+{
+    for (unsigned i = 0; i < 3u; i++) {
+        if (same(FLASH_CALIBRATION, sector, FLASH_SECTOR))
+            return true;
+        erase(FLASH_CALIBRATION);
+        for (uint32_t at = 0; at < FLASH_SECTOR; at += 256u)
+            program(FLASH_CALIBRATION + at, sector + at, 256u);
+    }
+    return same(FLASH_CALIBRATION, sector, FLASH_SECTOR);
 }

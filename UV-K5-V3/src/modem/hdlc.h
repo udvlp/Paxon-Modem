@@ -51,6 +51,11 @@ bool txq_empty(void);
 uint8_t txq_txdelay(void);
 /* Drops the oldest frame; only while the consumer rests. */
 void txq_drop(void);
+/* The memory of the empty queue (TXQ_SIZE bytes) for something else until the next frame comes;
+ * NULL: it is not empty. */
+uint8_t *txq_lend(void);
+/* No frame has come since. */
+bool txq_lent(void);
 
 /* ---- sender: bits before NRZI ---- */
 typedef enum { TXG_IDLE, TXG_PREAMBLE, TXG_DATA, TXG_FCS, TXG_CLOSE, TXG_TAIL } txgen_state_t;
