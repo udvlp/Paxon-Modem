@@ -1,0 +1,63 @@
+# Paxon-Modem
+
+[Deutsch](README.de.md)
+
+Firmware that turns the **Quansheng UV-K5** handheld into a packet radio transceiver with a built-in TNC.
+[Paxon NT](https://github.com/udvlp/Paxon-NT) controls it like a PR430: one cable to the PC, no sound card,
+no PTT line. With the device type 6PACK the data also flow without the remote control.
+
+The detailed documentation linked below is in German; the texts on the radio's display are in English.
+
+## Which variant
+
+The two radios have different processors; each firmware runs only on its own.
+
+| | [UV-K5 V3](UV-K5-V3/README.md) | [UV-K5 V1](UV-K5-V1/README.md) |
+|---|---|---|
+| Processor, radio chip | PY32F071, BK4829 | DP32G030, BK4819 |
+| Connection to the PC | USB-C | serial programming cable on the Kenwood jack |
+| AFSK 1200 | receive and transmit | transmit; receive with limitations (see below) |
+| FSK 9600 (G3RUH) | receive; transmit is experimental and off by default | only with a sound modem on the PC |
+| FM voice | yes | yes |
+| Status | AFSK 1200 on 2 m tested on the radio, everything else only in the emulator | not yet run on a real radio, only in the emulator |
+
+**Caution with the V1:** it is not well suited to decoding AFSK directly; better use the Paxon sound modem.
+The received audio does not reach the processor there. In the V3 it arrives as an analog signal: the
+processor samples it at 38.4 kHz and the firmware demodulates it itself, so filters, timing and decision
+threshold can be matched to the signal. In the V1 the FSK receiver built into the radio chip decides every
+bit, and the firmware only gets finished zeros and ones. Wrong ones can only be corrected afterwards, for
+example with FX.25 if the other station transmits it.
+
+## Getting started
+
+1. Download the firmware from the [releases](https://github.com/udvlp/Paxon-Modem/releases).
+2. **Back up the radio's calibration first**; this firmware cannot do that any more. Then flash:
+   [V3](UV-K5-V3/docs/BAUEN.md#flashen), [V1](UV-K5-V1/docs/BAUEN.md#flashen).
+3. In Paxon NT add a port with the device type **PR430** on the COM port:
+   [V3](UV-K5-V3/docs/BEDIENUNG.md#in-paxon-nt), [V1](UV-K5-V1/docs/BEDIENUNG.md#in-paxon-nt).
+4. Make the first transmissions into a dummy load, at the lowest power.
+
+The transmitter only works in 144–146 and 430–440 MHz.
+
+## Building it yourself
+
+The scripts are for PowerShell; [TOOLCHAIN.md](UV-K5-V3/docs/TOOLCHAIN.md) lists what has to be installed.
+In the folder `UV-K5-V3` or `UV-K5-V1`:
+
+```powershell
+./build.ps1
+./test.ps1
+```
+
+The tests run the finished image in an emulator against Paxon's own device drivers. For that, Paxon NT has
+to be next to this repository as `Paxon-NT`; building does not need it.
+
+The V1 shares HDLC, protocol and font from `UV-K5-V3/src`: changes there apply to both radios. The protocol
+on the port is described in [PROTOKOLL.md](UV-K5-V3/docs/PROTOKOLL.md).
+
+## License
+
+Apache 2.0 ([V3](UV-K5-V3/LICENSE), [V1](UV-K5-V1/LICENSE)). The origin of the parts taken from other
+projects is in `NOTICE` ([V3](UV-K5-V3/NOTICE), [V1](UV-K5-V1/NOTICE)).
+
+Use at your own risk. Transmit only with an amateur radio license.
