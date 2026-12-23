@@ -3,7 +3,7 @@
 use devices::pr430::{Mode, Pr430, Radio};
 use devices::sixpack::Sixpack;
 use devices::tnc::{Protocol, TncParams};
-use uvk5v1_paxon_test::{Key, Memory, Setup, frame};
+use uvk5v1_paxon_test::{Key, Memory, Setup, frame, fx25};
 
 fn params() -> TncParams {
     TncParams { port: "COM9".into(), baudrate: 57600, tx_delay: 25, persistence: 255, slot_time: 1, ..Default::default() }
@@ -634,6 +634,69 @@ fn receives_afsk_with_one_sample() {
     assert_eq!((s.bk(0x58), s.bk(0x72)), (0x33C3, 0x3065));
     let n = receive_single(&mut s, 40, 60);
     assert!(n >= 20, "{n}");
+}
+
+/// Damages `n` bytes of the block, evenly spread, the first ones in the frame.
+fn damage(bits: &mut [u8], n: usize) {
+    let size = bits.len() / 8 - 8;
+    for i in 0..n {
+        bits[(8 + 3 + i * (size - 3) / n) * 8 + i % 8] ^= 1;
+    }
+}
+
+/// Blocks of FX.25 of every size, by both ways to shorten them: as many wrong bytes as the code can
+/// correct, some bits of the tag as well. Each frame arrives once, a good block too; with one wrong
+/// byte more nothing arrives.
+#[test]
+fn receives_fx25() {
+    let mut s = start(on(438_300_000, Mode::Afsk), Memory::Factory);
+    s.air_noise(0.01, -100.0);
+    let mut want = Vec::new();
+    s.stat_reset();
+    for behind in [true, false] {
+        for len in [8, 38, 100, 160, 190, 206] {
+            for more in [None, Some(0), Some(1)] {
+                let f = frame(&vec![b'A' + more.map_or(2, |m| m as u8) + 32 * behind as u8; len]);
+                let (mut bits, check) = fx25(&f, behind);
+                if let Some(m) = more {
+                    damage(&mut bits, check / 2 + m);
+                    for i in [3, 17, 30, 44, 60] {
+                        bits[i] ^= 1;
+                    }
+                }
+                if more != Some(1) {
+                    want.push(f);
+                }
+                s.air_bits(&bits);
+                s.run(bits.len() as u64 * 1000 / 1200 + 1500);
+            }
+        }
+    }
+    same(&s.received, &want);
+    report(&s, "receive FX.25");
+}
+
+/// The correction takes its time, twice when both streams need it: nothing is lost meanwhile. (The
+/// emulator stops when the FIFO of the chip overflows.)
+#[test]
+fn receives_fx25_without_a_pause() {
+    let mut s = start(on(438_300_000, Mode::Afsk), Memory::Factory);
+    s.air_noise(0.01, -100.0);
+    let mut all = Vec::new();
+    let f: Vec<_> = (0..4u8).map(|i| frame(&vec![i; 160])).collect();
+    for (i, f) in f.iter().enumerate() {
+        let (mut bits, check) = fx25(f, false);
+        damage(&mut bits, check / 2 + usize::from(i == 1));
+        all.extend(bits);
+    }
+    s.stat_reset();
+    s.air_bits(&all);
+    s.run(all.len() as u64 * 1000 / 1200 + 1500);
+    report(&s, "receive FX.25 without a pause");
+    println!("{} of 3 frames", s.received.len());
+    assert!(s.stat(0) < 20_000);
+    // the window of the chip may end on the way, see receives_long_transmissions
+    assert!(s.received.len() >= 2 && s.received.iter().all(|r| f.contains(r) && *r != f[1]));
 }
 
 /// The longest frame, and one right after the other: longer than one window of the chip.

@@ -63,7 +63,15 @@ Nichts davon ist bisher am Gerät geprüft. Reihenfolge, die am wenigsten riskie
 Der Empfang ist der unsicherste Punkt. Andere haben mit dem FSK-Empfänger dieser Chipfamilie gemessen: mit
 einer Abtastung je Bit kam nur ein kleiner Teil der Frames an, mit zwei (Voreinstellung hier) 5 bis 7 von 10
 ([Open-UV5R-Mini, PR 175](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/pull/175), verwandter Chip in einem
-anderen Gerät).
+anderen Gerät). Das waren kurze Testframes von etwa 30 Bytes; lange Frames dürften deutlich schlechter
+durchkommen.
+
+Die falschen Bits entstehen im Funkchip, ein besserer Dekoder für AX.25 holt aus seinen Daten nicht mehr
+heraus. Was hilft, ist **FX.25** beim Sender: Es hängt Prüfbytes an, mit denen die Firmware falsche Bytes
+korrigiert, und bleibt für Stationen ohne FX.25 lesbar. An Bitfolgen, die andere von einem echten Chip
+aufgezeichnet haben (dieselben kurzen Testframes, zwei Sender, 20 Frames), findet der Code dieser Firmware
+ohne FX.25 10 Frames, mit FX.25 14. Mehr als 239 Bytes (mit FCS und Stopfbits) passen in keinen Block, solche
+Frames gehen als normales AX.25 hinaus.
 
 ## Speicher
 

@@ -85,6 +85,23 @@ static double air_end; /* of the bit now, cycles */
 static double air_noise; /* jitter of the edges, in bits */
 static uint32_t air_only; /* on this frequency (10 Hz) only, 0: on any */
 
+/* instead of frames: the bits before NRZI */
+static uint8_t air_bits[1 << 16];
+static uint32_t air_bits_n, air_bits_i;
+
+static int air_level(void)
+{
+    if (!air_bits_n)
+        return mod_next(&air_mod, &air_gen);
+    if (air_bits_i == air_bits_n) {
+        air_bits_n = 0;
+        return -1;
+    }
+    if (!air_bits[air_bits_i++])
+        air_mod.nrzi = !air_mod.nrzi;
+    return air_mod.nrzi;
+}
+
 static void air_run(double t)
 {
     if (air_wanted && !air_on) {
@@ -92,8 +109,8 @@ static void air_run(double t)
         air_on = true;
         txgen_start(&air_gen, 45, 3, false);
         mod_init(&air_mod, false);
-        air_before = air_line = mod_next(&air_mod, &air_gen);
-        air_next = mod_next(&air_mod, &air_gen);
+        air_before = air_line = air_level();
+        air_next = air_level();
         air_end = t + AIR_BIT;
     }
     while (air_on && t >= air_end) {
@@ -102,8 +119,8 @@ static void air_run(double t)
         air_end += AIR_BIT;
         if (air_line < 0)
             air_on = false;
-        else
-            air_next = mod_next(&air_mod, &air_gen);
+        else if (air_next >= 0)
+            air_next = air_level();
     }
 }
 
@@ -1134,6 +1151,7 @@ void emu_init(const uint8_t *image, uint32_t len, int memory, uint32_t baud)
     txq_init();
     rng = 88172645463325252ull;
     air_on = air_wanted = false;
+    air_bits_n = 0;
     air_noise = 0.05;
     air_ppm = 100;
     mon_n = 0;
@@ -1223,6 +1241,17 @@ int emu_air_send(const uint8_t *f, uint32_t n)
         return 0;
     if (!air_on)
         air_wanted = true;
+    return 1;
+}
+/* The whole transmission, bit by bit, one per byte. */
+int emu_air_bits(const uint8_t *bits, uint32_t n)
+{
+    if (air_on || air_bits_n || n > sizeof air_bits)
+        return 0;
+    memcpy(air_bits, bits, n);
+    air_bits_n = n;
+    air_bits_i = 0;
+    air_wanted = true;
     return 1;
 }
 uint32_t emu_air_heard(uint8_t *to, uint32_t max)

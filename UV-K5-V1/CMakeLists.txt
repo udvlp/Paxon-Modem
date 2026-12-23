@@ -25,6 +25,7 @@ add_executable(${NAME}
     src/drv/keys.c
     src/drv/serial.c
     src/app/settings.c
+    src/app/fx25.c
     src/app/radio.c
     src/app/ui.c
     src/app/main.c
@@ -41,7 +42,7 @@ target_compile_definitions(${NAME} PRIVATE
 target_compile_options(${NAME} PRIVATE -Wall -Wextra -Wshadow -Wstack-usage=512 -fno-common)
 
 # What runs with every bit
-set_source_files_properties(${V3}/modem/hdlc.c src/app/radio.c src/drv/bk4819.c
+set_source_files_properties(${V3}/modem/hdlc.c src/app/fx25.c src/app/radio.c src/drv/bk4819.c
     PROPERTIES COMPILE_OPTIONS "-O2")
 set_source_files_properties(src/drv/lcd.c PROPERTIES INCLUDE_DIRECTORIES ${V3}/drv/)
 

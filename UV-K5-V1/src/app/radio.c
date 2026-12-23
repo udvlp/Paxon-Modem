@@ -6,7 +6,8 @@
  * the BK4819 decides about the bits (it knows the tones of Bell 202) and the main loop fetches them
  * from its FIFO; HDLC is done here. Its bit clock runs free after a sync word that noise may have
  * brought, so by default it samples twice per bit: one of the two streams has the samples away
- * from the edges (as long as the clocks do not drift apart too far during a frame).
+ * from the edges (as long as the clocks do not drift apart too far during a frame). What the chip
+ * decides wrongly nobody notices here, so blocks of FX.25 help: they bring check bytes along.
  * Sending: the interrupt runs with the bits and switches the tone generator.
  *
  * Register values and the order of the steps come from src/tx.c, src/radio.c and src/aprs.c of
@@ -23,6 +24,7 @@
 
 #include "bk4819.h"
 #include "eeprom.h"
+#include "fx25.h"
 #include "hdlc.h"
 #include "hw.h"
 #include "lcd.h"
@@ -60,6 +62,11 @@ static mod_t mod;
 
 /* ---- receiver ---- */
 static hdlc_rx_t rx[2]; /* with one sample per bit only the first */
+static fx25_rx_t fx[2];
+static struct {
+    enum { NO_BLOCK, BLOCK, CORRECTING } state;
+    uint32_t from, to; /* samples */
+} block[2]; /* complete ones of FX.25 */
 static uint8_t level_before[2];
 static bool twice, synced;
 static uint8_t stream;     /* the next sample goes there */
@@ -208,6 +215,8 @@ static void fsk_arm(void)
     uint16_t length = twice ? 0 : 0x0068; /* sync word of 2 or 4 bytes */
     hdlc_rx_init(&rx[0]);
     hdlc_rx_init(&rx[1]);
+    fx25_rx_init(&fx[0]);
+    fx25_rx_init(&fx[1]);
     stream = 0;
     synced = false;
     words = 0;
@@ -231,6 +240,7 @@ static void fsk_synced(void)
 static void fsk_start(void)
 {
     twice = settings.afsk_rx == AFSK_RX_2X;
+    block[0].state = block[1].state = NO_BLOCK;
     if (twice) {
         bk_write(0x70, 0x80E0);
         bk_write(0x71, 22714); /* 2200 Hz */
@@ -276,24 +286,60 @@ static void frame_received(const uint8_t *f, unsigned len)
     tnc_received(f, len);
 }
 
+/* A good frame that ended at sample `at`, unless it is the one that came since `from`. */
+static void fsk_frame(const uint8_t *f, unsigned len, uint32_t from, uint32_t at)
+{
+    uint16_t fcs = (uint16_t)(f[len] | (f[len + 1u] << 8));
+    bool same = len == same_len && fcs == same_fcs && samples - same_at <= samples - from;
+    same_at = at;
+    same_len = (uint16_t)len;
+    same_fcs = fcs;
+    if (!same)
+        frame_received(f, len);
+}
+
 static void fsk_sample(unsigned level)
 {
     unsigned k = stream;
     if (twice)
         stream ^= 1u;
     samples++;
-    unsigned len = hdlc_rx_bit(&rx[k], level == level_before[k]);
+    unsigned bit = level == level_before[k];
     level_before[k] = (uint8_t)level;
-    if (!len)
+    unsigned len = hdlc_rx_bit(&rx[k], bit);
+    if (len)
+        fsk_frame(rx[k].buf, len, samples - SAME, samples);
+    unsigned size = fx25_rx_bit(&fx[k], bit);
+    if (size) {
+        block[k].state = BLOCK;
+        block[k].from = samples - (twice ? 2u * size : size);
+        block[k].to = samples;
+    }
+}
+
+/* One step of the correction, or the decision that a block needs none. */
+static void fsk_correct(void)
+{
+    unsigned k = block[0].state == CORRECTING || block[1].state != CORRECTING ? 0 : 1;
+    if (block[k].state == NO_BLOCK)
+        k ^= 1u;
+    if (block[k].state == NO_BLOCK)
         return;
-    const uint8_t *f = rx[k].buf;
-    uint16_t fcs = (uint16_t)(f[len] | (f[len + 1u] << 8));
-    bool same = len == same_len && fcs == same_fcs && samples - same_at <= SAME;
-    same_at = samples;
-    same_len = (uint16_t)len;
-    same_fcs = fcs;
-    if (!same)
-        frame_received(f, len);
+    if (block[k].state == BLOCK) {
+        /* a frame that came since the block began was the one in it */
+        if (same_len && samples - same_at <= samples - block[k].from) {
+            block[k].state = NO_BLOCK;
+            return;
+        }
+        fx25_begin(&fx[k]);
+        block[k].state = CORRECTING;
+    }
+    int len = fx25_step();
+    if (len < 0)
+        return;
+    block[k].state = NO_BLOCK;
+    if (len)
+        fsk_frame(fx25_frame(), (unsigned)len, block[k].from, block[k].to);
 }
 
 static void fsk_words(unsigned n)
@@ -310,6 +356,7 @@ static void fsk_words(unsigned n)
 
 static void fsk_poll(void)
 {
+    fsk_correct();
     if (now == irq_at) /* once per ms is enough */
         return;
     irq_at = now;
@@ -329,7 +376,9 @@ static void fsk_poll(void)
         fsk_words(FIFO_WORDS); /* the end of the frame may be in there */
         fsk_arm();
     }
-    bool busy = hdlc_rx_busy(&rx[0]) || (twice && hdlc_rx_busy(&rx[1]));
+    bool busy = hdlc_rx_busy(&rx[0]) || (twice && hdlc_rx_busy(&rx[1])) ||
+                fx25_rx_busy(&fx[0]) || fx25_rx_busy(&fx[1]) ||
+                block[0].state != NO_BLOCK || block[1].state != NO_BLOCK;
     if (busy)
         quiet_at = now;
     set_dcd(busy);

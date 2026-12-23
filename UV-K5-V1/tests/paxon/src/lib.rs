@@ -18,6 +18,7 @@ unsafe extern "C" {
     fn emu_host_baud(baud: u32);
     fn emu_air_noise(noise: f64, ppm: f64);
     fn emu_air_send(f: *const u8, n: u32) -> i32;
+    fn emu_air_bits(bits: *const u8, n: u32) -> i32;
     fn emu_air_heard(to: *mut u8, max: u32) -> u32;
     fn emu_key(col: i32, row: i32);
     fn emu_ptt(on: i32);
@@ -211,6 +212,12 @@ impl<P: Protocol> Setup<P> {
     pub fn air_send(&mut self, frame: &[u8]) {
         assert!(unsafe { emu_air_send(frame.as_ptr(), frame.len() as u32) } != 0);
     }
+    /// The other station sends flags, these bits (before NRZI) and flags.
+    pub fn air_bits(&mut self, bits: &[u8]) {
+        let flags = |n| [0, 1, 1, 1, 1, 1, 1, 0].repeat(n);
+        let all = [flags(45), bits.to_vec(), flags(3)].concat();
+        assert!(unsafe { emu_air_bits(all.as_ptr(), all.len() as u32) } != 0);
+    }
     /// What the other station heard since the last call.
     pub fn heard(&mut self) -> Vec<Vec<u8>> {
         let mut buf = vec![0u8; 1 << 16];
@@ -285,4 +292,80 @@ pub fn frame(info: &[u8]) -> Vec<u8> {
     f.extend([0x03, 0xF0]);
     f.extend(info);
     f
+}
+
+/// The blocks of FX.25 other senders use: tag, bytes of data, check bytes.
+const FX25: [(u64, usize, usize); 6] = [
+    (0x8F05_6EB4_3696_60EE, 32, 16),
+    (0xC7DC_0508_F3D9_B09E, 64, 16),
+    (0xFF94_DC63_4F1C_FF4E, 128, 32),
+    (0x3ADB_0C13_DEAE_2836, 191, 64),
+    (0x6E26_0B1A_C583_5FAE, 223, 32),
+    (0xB74D_B7DF_8A53_2F3E, 239, 16),
+];
+
+/// An AX.25 frame in the smallest block of FX.25, as bits before NRZI, and the check bytes. The zeros
+/// that a short block leaves out lie `behind` the data (as Dire Wolf has it) or in front of them.
+pub fn fx25(frame: &[u8], behind: bool) -> (Vec<u8>, usize) {
+    let flag = [0u8, 1, 1, 1, 1, 1, 1, 0];
+    let mut fcs = 0xFFFFu16;
+    for b in frame {
+        fcs ^= u16::from(*b);
+        for _ in 0..8 {
+            fcs = if fcs & 1 != 0 { fcs >> 1 ^ 0x8408 } else { fcs >> 1 };
+        }
+    }
+    let (mut bits, mut ones) = (flag.to_vec(), 0);
+    for b in frame.iter().chain(&(!fcs).to_le_bytes()) {
+        for i in 0..8 {
+            let bit = b >> i & 1;
+            bits.push(bit);
+            ones = if bit == 1 { ones + 1 } else { 0 };
+            if ones == 5 {
+                bits.push(0);
+                ones = 0;
+            }
+        }
+    }
+    bits.extend(flag);
+    let (tag, size, check) = *FX25.iter().find(|t| t.1 * 8 >= bits.len()).expect("fits");
+    bits.extend(flag.iter().cycle().take(size * 8 - bits.len()));
+    let mut data: Vec<u8> = bits.chunks(8).map(|c| c.iter().rev().fold(0, |b, x| b << 1 | x)).collect();
+
+    let mul = |mut a: u8, mut b: u8| {
+        let mut p = 0;
+        while b != 0 {
+            p ^= if b & 1 != 0 { a } else { 0 };
+            a = a << 1 ^ if a & 0x80 != 0 { 0x1D } else { 0 };
+            b >>= 1;
+        }
+        p
+    };
+    // the generator (x - 2)(x - 2^2)..., the highest power first, without its 1
+    let (mut generator, mut root) = (vec![1u8], 1u8);
+    for _ in 0..check {
+        root = mul(root, 2);
+        let mut next = generator.clone();
+        next.push(0);
+        for (n, g) in next[1..].iter_mut().zip(&generator) {
+            *n ^= mul(*g, root);
+        }
+        generator = next;
+    }
+    if behind {
+        data.resize(255 - check, 0);
+    }
+    let mut rest = vec![0u8; check];
+    for d in data {
+        let f = d ^ rest[0];
+        rest.rotate_left(1);
+        rest[check - 1] = 0;
+        for (r, g) in rest.iter_mut().zip(&generator[1..]) {
+            *r ^= mul(f, *g);
+        }
+    }
+    let mut all: Vec<u8> = (0..64).map(|i| (tag >> i & 1) as u8).collect();
+    all.extend(bits);
+    all.extend(rest.iter().flat_map(|b| (0..8).map(move |i| b >> i & 1)));
+    (all, check)
 }
