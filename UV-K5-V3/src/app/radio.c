@@ -334,6 +334,12 @@ static void demodulate(void)
     set_dcd(demod_dcd(&demod));
 }
 
+void radio_skip(void)
+{
+    if (ring_w - ring_r > RING)
+        ring_r = ring_w;
+}
+
 static void squelch(void)
 {
     int open = -128 + 4 * settings.squelch;

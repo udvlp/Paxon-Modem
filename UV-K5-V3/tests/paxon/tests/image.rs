@@ -930,3 +930,162 @@ fn no_wrong_calibration_gets_written() {
     same(&s.heard(), &f);
     assert!(around(&s) == before);
 }
+
+/// A calibration byte from nowhere (a program that speaks something else, noise on the line): nobody
+/// is connected, so the transmitter stays off.
+#[test]
+fn no_calibration_without_a_host() {
+    let mut s = start(on(438_300_000, Mode::Afsk), Nor::Factory);
+    s.run_alone(4000);
+    s.raw(&[0xE0]);
+    for _ in 0..50 {
+        s.run_alone(20);
+        assert!(!s.keyed());
+    }
+}
+
+/// Without the cable the port is closed: nothing piles up, nothing counts as lost. The same when the
+/// computer sleeps; afterwards the port is open as before.
+#[test]
+fn unplugged_is_not_connected() {
+    let mut s = start(afsk(), Nor::Factory);
+    let lit = |s: &Setup<Pr430>, name, line: usize, x: usize| {
+        (line * 8 * 128..(line + 1) * 8 * 128).filter(|i| i % 128 >= x && i % 128 < 98).any(|i| s.screen(name)[i] != 0)
+    };
+    assert!(lit(&s, "plugged-in", 0, 67));
+    s.bus_silent(false);
+    let f = frames(9, 230);
+    for f in &f[..8] {
+        s.air_send(f);
+        s.run_alone(3000);
+    }
+    assert!(!lit(&s, "unplugged", 0, 67));
+    assert!(!lit(&s, "unplugged", 4, 0));
+    s.bus_silent(true);
+    s.run(1000);
+    s.air_send(&f[8]);
+    s.run(3000);
+    same(&s.received, &f[8..]);
+}
+
+const SETTINGS: [u32; 2] = [0x15000, 0x16000];
+const OLD_SETTINGS: u32 = 0x1C8000;
+
+/// AFSK on this frequency as the firmware saves it; `number` None: as version 1.1 did.
+fn saved(number: Option<u32>, hz: u32) -> Vec<u8> {
+    let mut r = Vec::new();
+    r.extend(number.map(u32::to_le_bytes).into_iter().flatten());
+    r.extend(hz.to_le_bytes());
+    r.extend([0, 0, 0, 0, 240, 0, 0x81, 0x10, 0, 0, 3, 66, 0, 0, 1, 0]);
+    r.resize(28, 0);
+    let mut crc = 0xFFFFu16;
+    for b in &r {
+        crc ^= *b as u16;
+        for _ in 0..8 {
+            crc = crc >> 1 ^ if crc & 1 != 0 { 0x8408 } else { 0 };
+        }
+    }
+    let magic: u16 = if number.is_some() { 0x5336 } else { 0x5036 };
+    [&magic.to_le_bytes()[..], &crc.to_le_bytes(), &r].concat()
+}
+
+fn put(s: &mut Setup<Pr430>, at: u32, bytes: &[u8]) {
+    for (i, b) in bytes.iter().enumerate() {
+        s.set_memory(at + i as u32, *b);
+    }
+}
+
+fn frequency(s: &Setup<Pr430>) -> u32 {
+    (s.bk(0x38) | s.bk(0x39) << 16) * 10
+}
+
+/// Switched off while a full sector is erased: the settings before count. And what takes that long is
+/// no loss of samples.
+#[test]
+fn settings_survive_a_power_cut() {
+    for full in [0, 1] {
+        let mut s = start(Radio::default(), Nor::Factory);
+        for i in 0..128 {
+            put(&mut s, SETTINGS[full] + 32 * i, &saved(Some(1000 + i), 433_000_000 + 12_500 * i));
+            put(&mut s, SETTINGS[1 - full] + 32 * i, &saved(Some(500 + i), 145_000_000));
+        }
+        let before = 433_000_000 + 12_500 * 127;
+        s.crash(false);
+        s.run(6000);
+        assert_eq!(frequency(&s), before);
+        s.keys(&[Key::Up]);
+        let mut ms = 0;
+        while s.nor(SETTINGS[1 - full]) != 0xFF {
+            s.run(1);
+            ms += 1;
+            assert!(ms < 6000);
+        }
+        assert_eq!(frequency(&s), before + 12_500);
+        s.crash(false);
+        s.run(6000);
+        assert_eq!(frequency(&s), before);
+        s.keys(&[Key::Up, Key::Up]);
+        s.run(6000);
+        let lost = s.screen("saved")[4 * 8 * 128..5 * 8 * 128].iter().any(|p| *p != 0);
+        assert!(!lost);
+        s.crash(false);
+        s.run(6000);
+        assert_eq!(frequency(&s), before + 25_000);
+    }
+}
+
+/// The settings of version 1.1 move to the new place; the old one is not written.
+#[test]
+fn takes_over_old_settings() {
+    let mut s = start(Radio::default(), Nor::Factory);
+    s.run(5000);
+    put(&mut s, OLD_SETTINGS, &saved(None, 433_100_000));
+    put(&mut s, OLD_SETTINGS + 32, &saved(None, 433_200_000));
+    s.crash(false);
+    s.run(8000);
+    assert_eq!(frequency(&s), 433_200_000);
+    put(&mut s, OLD_SETTINGS, &[0xFF; 64]);
+    s.crash(false);
+    s.run(6000);
+    assert_eq!(frequency(&s), 433_200_000);
+}
+
+/// Power cut while the calibration is restored: what lies behind it in the sector comes back with the
+/// next start, the calibration itself at the latest with the next attempt.
+#[test]
+fn interrupted_restore_loses_nothing() {
+    for written in [false, true] {
+        let mut s = start(on(438_300_000, Mode::Afsk), Nor::Factory);
+        s.run(5000);
+        for a in 0x10200..0x11000u32 {
+            s.set_memory(a, a as u8 & 0x7F);
+        }
+        let good = around(&s);
+        let cal: Vec<u8> = (0x10000u32..0x10200).map(|a| s.nor(a)).collect();
+        s.set_memory(0x10000, !cal[0]);
+        s.allow_restore();
+        assert_eq!(restore(&mut s, &cal[..496], 0x1E00), 31);
+        let mut m = read_message(0x1E00 + 496, 16);
+        m[3] = 1;
+        m.extend(&cal[496..]);
+        s.raw(&tool_packet(0x051D, &m));
+        let mut ms = 0;
+        while s.nor(0x10F00 + 0x55) != 0xFF || (written && s.nor(0x10300 + 0x55) == 0xFF) {
+            s.run_alone(1);
+            ms += 1;
+            assert!(ms < 3000);
+        }
+        s.crash(false);
+        s.run(6000);
+        assert!(around(&s)[0x1200..] == good[0x1200..]);
+        if !written {
+            assert!(around(&s) != good);
+            assert_eq!(restore(&mut s, &cal, 0x1E00), 32);
+        }
+        assert!(around(&s) == good);
+        s.crash(false);
+        s.run(6000);
+        assert!(around(&s) == good);
+        assert_eq!(s.paxon.radio(), (438_300_000, 0, Some(Mode::Afsk)));
+    }
+}

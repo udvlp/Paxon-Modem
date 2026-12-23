@@ -290,7 +290,9 @@ bool tnc_input(uint8_t b)
         t.host_at = t.sync_at = t.ms;
         send_byte(RESYNC + 1u); /* one TNC in the ring */
     } else if (b == CALIBRATE) {
-        port_calibrate();
+        /* it keys the transmitter: not by a byte of a program with another baud rate */
+        if (t.host)
+            port_calibrate();
     } else if (b & 0x80u) {
         /* the LED byte, the announcement of a frame, other TNCs: nothing to do */
     } else if ((b & 0xF8u) == FRAME_MARK) {

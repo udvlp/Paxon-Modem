@@ -60,6 +60,7 @@ static uint32_t tx_w, tx_n; /* main loop only */
 static volatile bool tx_busy;
 
 static volatile bool configured, dtr, heard, restarted;
+static volatile bool suspended; /* the bus is silent: unplugged, or the computer sleeps */
 static uint32_t heard_at, now;
 static bool open;
 
@@ -85,6 +86,7 @@ void usbd_configure_done_callback(void)
     dtr = heard = false;
     restarted = true;
     configured = true;
+    suspended = false;
     rx_held = RX_SIZE - (rx_w - rx_r) < sizeof out_packet;
     if (!rx_held)
         usbd_ep_start_read(EP_OUT, out_packet, sizeof out_packet);
@@ -97,6 +99,7 @@ static void bulk_out(uint8_t ep, uint32_t n)
     for (uint32_t i = 0; i < n; i++)
         rx[w++ & (RX_SIZE - 1u)] = out_packet[i];
     rx_w = w;
+    suspended = false;
     if (n)
         heard = true;
     if (RX_SIZE - (w - rx_r) >= sizeof out_packet)
@@ -116,6 +119,18 @@ void usbd_cdc_acm_set_dtr(uint8_t intf, bool on)
 {
     (void)intf;
     dtr = on;
+    suspended = false;
+}
+
+/* The battery keeps the device alive without the cable, so it sees no reset, only silence. DTR stays:
+ * after a computer has slept the port may still be open. */
+static void bus_event(uint8_t event, void *arg)
+{
+    (void)arg;
+    if (event == USBD_EVENT_SUSPEND)
+        suspended = true;
+    else if (event == USBD_EVENT_RESUME || event == USBD_EVENT_RESET)
+        suspended = false;
 }
 
 /* --------------------------------------------------------------- main loop ---- */
@@ -137,7 +152,9 @@ void usb_init(void)
     LL_APB1_GRP1_EnableClock(LL_APB1_GRP1_PERIPH_USBD);
 
     usbd_desc_register(descriptor);
-    usbd_add_interface(usbd_cdc_acm_init_intf(&intf0));
+    usbd_cdc_acm_init_intf(&intf0);
+    intf0.notify_handler = bus_event;
+    usbd_add_interface(&intf0);
     usbd_add_interface(usbd_cdc_acm_init_intf(&intf1));
     usbd_add_endpoint(&ep_out);
     usbd_add_endpoint(&ep_in);
@@ -182,7 +199,7 @@ bool usb_write(const uint8_t *data, unsigned len)
 
 bool usb_connected(void)
 {
-    return configured && usb_device_is_configured();
+    return configured && !suspended && usb_device_is_configured();
 }
 
 void usb_poll(uint32_t ms)

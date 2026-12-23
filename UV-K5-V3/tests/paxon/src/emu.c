@@ -247,8 +247,9 @@ static bool lcd_lit;
 static uint8_t *nor;
 static uint32_t nor_n, nor_cmd, nor_addr, nor_writes;
 static bool nor_wel;
+static uint64_t nor_busy; /* until then it erases or programs */
 static bool nor_open; /* the test restores the calibration */
-#define SETTINGS 0x1C8000u
+#define SETTINGS 0x015000u /* two sectors */
 #define CALIBRATION 0x010000u
 
 static uint8_t nor_xfer(uint8_t v)
@@ -258,24 +259,28 @@ static uint8_t nor_xfer(uint8_t v)
     if (n == 0) {
         nor_cmd = v;
         nor_addr = 0;
+        if (v != 0x05 && cyc < nor_busy)
+            fail("flash command %02x while it is busy", v);
         if (v == 0x06)
             nor_wel = true;
         else if (v != 0x03 && v != 0x02 && v != 0x20 && v != 0x05)
             fail("flash command %02x", v);
     } else if (nor_cmd == 0x05) {
-        out = 0;
+        out = cyc < nor_busy;
     } else if (n < 4) {
         nor_addr = (nor_addr << 8) | v;
         if (n == 3 && (nor_cmd == 0x02 || nor_cmd == 0x20)) {
             if (!nor_wel)
                 fail("flash write without enable");
             uint32_t sector = nor_addr & ~0xFFFu;
-            if (sector != SETTINGS && !(sector == CALIBRATION && nor_open))
+            if (sector != SETTINGS && sector != SETTINGS + 0x1000 && !(sector == CALIBRATION && nor_open))
                 fail("flash write at %06x", nor_addr);
             else if (nor_cmd == 0x20)
                 memset(nor + sector, 0xFF, 0x1000);
             nor_wel = false;
             nor_writes++;
+            /* the longest times of the data sheet; a reset of the processor does not end them */
+            nor_busy = cyc + (nor_cmd == 0x20 ? 300 : 3) * (HZ / 1000);
         }
     } else if (nor_cmd == 0x03) {
         out = nor[nor_addr++ & 0x1FFFFF];
@@ -1229,6 +1234,7 @@ void emu_init(const uint8_t *image, uint32_t len, int nor_flash, int dtr)
     max_round = max_tim_isr = max_bias = 0;
     isr_cycles = slept = slept_since = 0;
     nor_writes = 0;
+    nor_busy = 0;
     nor_open = false;
     key_col = -1;
     ptt = false;
@@ -1280,6 +1286,15 @@ void emu_replug(int dtr)
     u.ep0_csr = u.in1_csr = u.out2_csr = 0;
     u.ep0_n = u.in1_n = 0;
     u.to_r = u.to_w;
+}
+/* The cable is unplugged: 3 ms later the bus counts as asleep. Or (1) the computer wakes up again. */
+void emu_bus_silent(int resume)
+{
+    u.int_usb |= resume ? 2 : 1;
+    u.at = resume ? cyc + HZ / 100 : UINT64_MAX;
+    if (!resume)
+        u.to_r = u.to_w;
+    usb_irq();
 }
 void emu_air_only(uint32_t f) { air_only = f; }
 

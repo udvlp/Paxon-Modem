@@ -29,7 +29,7 @@ Die Texte auf dem Display sind englisch.
 
 | Zeile | Inhalt |
 |---|---|
-| oben | Modus, Verbindung (`USB`: angesteckt, `HOST`: Paxon läuft), Akkuspannung |
+| oben | Modus, Verbindung (`USB`: angesteckt und der PC wach, `HOST`: Paxon läuft), Akkuspannung |
 | darunter | `Paxon-Modem` und die Version der Firmware; bei Tastensperre `LOCKED` statt der Version |
 | groß | Empfangsfrequenz in MHz, daneben Ablage und Leistung (MIN, LOW, MID, HIGH) |
 | Mitte | `SENDING` (sendet), `CALL TONE` (Rufton) oder mit `TX OFF:`, warum der Sender gesperrt ist; sonst `LOST`, wenn seit dem Einschalten Frames verloren gingen (TX: nicht gesendet, RX: nicht zum PC gekommen oder Empfangspuffer übergelaufen) |
@@ -85,6 +85,7 @@ Nach 3 Minuten endet eine Aussendung; weiter geht es erst, wenn die Tasten losge
 
 Einstellungen werden 3 s nach der letzten Änderung gespeichert, wenn gerade weder gesendet noch ein
 Datensignal empfangen wird. In FM stört ein offener Squelch dabei nicht.
+Wird das Gerät genau dabei ausgeschaltet, gelten die vorigen Einstellungen.
 
 ## Wann der Sender gesperrt ist
 

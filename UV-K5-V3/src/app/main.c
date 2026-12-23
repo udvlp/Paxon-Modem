@@ -56,7 +56,7 @@ restore_t port_restore(void)
 {
     if (radio_sending() || !txq_lent())
         return RESTORE_FAILED;
-    return flash_write_calibration(sector) ? RESTORE_DONE : RESTORE_FAILED;
+    return flash_write_calibration(sector, settings_spare()) ? RESTORE_DONE : RESTORE_FAILED;
 }
 
 void port_restart(void)
@@ -84,6 +84,7 @@ int main(void)
     lcd_init();
     flash_init();
     settings_load();
+    flash_finish_calibration(txq_lend());
     tnc_init();
     usb_init();
     radio_init();
@@ -102,7 +103,8 @@ int main(void)
             usb_pop();
         tnc_poll(ms);
         ui_poll(ms);
-        settings_poll(ms, radio_idle());
+        if (settings_poll(ms, radio_idle()))
+            radio_skip();
         /* Until the next interrupt: a sample, a bit, USB, at the latest the next millisecond. */
         if (n < HOST_BYTES)
             __WFI();

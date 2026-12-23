@@ -22,8 +22,10 @@ void radio_call(bool on);
 bool radio_calling(void);
 /* A signal (data modes) or the squelch open (FM). */
 bool radio_dcd(void);
-/* Nothing is sent or received: the main loop may take 50 ms for something else. */
+/* Nothing is sent or received: the main loop may take some time for something else, */
 bool radio_idle(void);
+/* and says so afterwards: the samples that did not fit in are no loss. */
+void radio_skip(void);
 int radio_rssi(void);         /* dBm */
 unsigned radio_battery(void); /* 10 mV */
 /* Why the transmitter is locked, NULL: it is not. */

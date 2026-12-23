@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0
  *
- * The settings, see settings.h: records of 32 bytes one behind the other in one sector of the
- * SPI flash, the last good one counts. The sector is erased only when it is full.
+ * The settings, see settings.h: records of 32 bytes one behind the other in two sectors of the SPI
+ * flash, the good one with the highest number counts. When one sector is full the other one is erased,
+ * so the last record is there at any moment.
  */
 #include "settings.h"
 
@@ -11,17 +12,25 @@
 #include "hdlc.h"
 #include "tnc.h"
 
-#define MAGIC   0x5036u /* "6P" */
-#define SAVE_MS 3000u
+#define MAGIC     0x5336u /* "6S" */
+#define OLD_MAGIC 0x5036u /* "6P": up to version 1.1, in one sector, without number */
+#define SAVE_MS   3000u
 
 typedef struct {
     uint16_t magic;
-    uint16_t crc;
+    uint16_t crc; /* of what follows */
+    uint32_t number;
     settings_t s;
 } record_t;
-_Static_assert(sizeof(settings_t) == 28 && sizeof(record_t) == 32, "record of 32 bytes");
+typedef struct {
+    uint16_t magic, crc;
+    settings_t s;
+    uint8_t reserved[4];
+} old_record_t;
+_Static_assert(sizeof(settings_t) == 24 && sizeof(record_t) == 32 && sizeof(old_record_t) == 32,
+               "record of 32 bytes");
 
-#define RECORDS (FLASH_SECTOR / sizeof(record_t))
+#define RECORDS (FLASH_SECTOR / sizeof(record_t)) /* in one sector */
 
 const uint16_t ctcss_tones[CTCSS_TONES] = {
     670,  693,  719,  744,  770,  797,  825,  854,  885,  915,  948,  974,  1000,
@@ -32,15 +41,18 @@ const uint16_t ctcss_tones[CTCSS_TONES] = {
 
 settings_t settings;
 static settings_t saved;
-static uint32_t next; /* the first free record */
+static uint32_t next;   /* the first free record of both sectors */
+static uint32_t number; /* of the last one */
+static bool blank;      /* "next" starts a sector that needs no erasing; looked up at the start, it takes long */
 static bool wanted, timing;
 static uint32_t since;
 
-static uint16_t crc_of(const settings_t *s)
+/* All of a record, old or new, behind magic and CRC. */
+static uint16_t crc_of(const void *record)
 {
-    const uint8_t *p = (const uint8_t *)s;
+    const uint8_t *p = record;
     uint16_t c = FCS_INIT;
-    for (unsigned i = 0; i < sizeof *s; i++)
+    for (unsigned i = 4; i < sizeof(record_t); i++)
         c = fcs_byte(c, p[i]);
     return c;
 }
@@ -78,28 +90,77 @@ static void check(settings_t *s)
     s->speaker = s->speaker == 1u;
 }
 
+static bool is_free(uint32_t i)
+{
+    uint8_t p[sizeof(record_t)];
+    flash_read(FLASH_SETTINGS + i * sizeof p, p, sizeof p);
+    for (unsigned k = 0; k < sizeof p; k++) {
+        if (p[k] != 0xFFu)
+            return false;
+    }
+    return true;
+}
+
+static bool sector_is_blank(uint32_t first)
+{
+    for (uint32_t i = 0; i < RECORDS; i++) {
+        if (!is_free(first + i))
+            return false;
+    }
+    return true;
+}
+
+static bool load_old(void)
+{
+    old_record_t r;
+    bool found = false;
+    for (uint32_t i = 0; i < RECORDS; i++) {
+        flash_read(FLASH_OLD_SETTINGS + i * sizeof r, &r, sizeof r);
+        if (r.magic == OLD_MAGIC && r.crc == crc_of(&r)) {
+            settings = r.s;
+            found = true;
+        }
+    }
+    return found;
+}
+
 void settings_load(void)
 {
     record_t r;
+    bool found = false;
     memset(&settings, 0, sizeof settings);
     settings.power = 0x10;
     settings.squelch = 3;
     settings.light = LIGHT_AUTO;
     next = 0;
-    for (uint32_t i = 0; i < RECORDS; i++) {
+    for (uint32_t i = 0; i < 2u * RECORDS; i++) {
         flash_read(FLASH_SETTINGS + i * sizeof r, &r, sizeof r);
-        const uint8_t *p = (const uint8_t *)&r;
-        bool empty = true;
-        for (unsigned k = 0; k < sizeof r; k++)
-            empty = empty && p[k] == 0xFFu;
-        if (empty)
+        if (r.magic != MAGIC || r.crc != crc_of(&r) || (found && r.number < number))
             continue;
+        found = true;
+        settings = r.s;
+        number = r.number;
         next = i + 1u;
-        if (r.magic == MAGIC && r.crc == crc_of(&r.s))
-            settings = r.s;
     }
+    /* what an interrupted attempt has left; the start of a sector gets erased anyway */
+    while (next % RECORDS && !is_free(next))
+        next++;
+    if (next >= 2u * RECORDS)
+        next = 0;
+    blank = next % RECORDS == 0u && sector_is_blank(next);
+    bool old = !found && load_old();
     check(&settings);
     saved = settings;
+    if (old) { /* to the new place */
+        memset(&saved, 0, sizeof saved);
+        settings_changed();
+    }
+}
+
+unsigned settings_spare(void)
+{
+    blank = false; /* the caller writes there */
+    return next && next <= RECORDS ? 1 : 0;
 }
 
 void settings_changed(void)
@@ -108,26 +169,27 @@ void settings_changed(void)
     timing = false;
 }
 
-void settings_poll(uint32_t ms, bool idle)
+bool settings_poll(uint32_t ms, bool idle)
 {
     if (!wanted)
-        return;
+        return false;
     if (!timing) {
         timing = true;
         since = ms;
-        return;
+        return false;
     }
     if (!idle || ms - since < SAVE_MS)
-        return;
+        return false;
     wanted = false;
     if (!memcmp(&saved, &settings, sizeof saved))
-        return;
-    record_t r = {.magic = MAGIC, .crc = crc_of(&settings), .s = settings};
-    if (next >= RECORDS) {
-        flash_erase_settings();
-        next = 0;
-    }
+        return false;
+    record_t r = {.magic = MAGIC, .number = ++number, .s = settings};
+    r.crc = crc_of(&r);
+    if (next % RECORDS == 0u && !blank)
+        flash_erase_settings(next / RECORDS);
+    blank = false;
     flash_program_settings(next * sizeof r, &r, sizeof r);
-    next++;
+    next = (next + 1u) % (2u * RECORDS);
     saved = settings;
+    return true;
 }

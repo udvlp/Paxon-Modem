@@ -46,6 +46,7 @@ unsafe extern "C" {
     fn emu_air_only(f: u32);
     fn emu_crash(fault: i32);
     fn emu_replug(dtr: i32);
+    fn emu_bus_silent(resume: i32);
 }
 
 pub const MODE_FSK: i32 = 0x80;
@@ -253,6 +254,10 @@ impl<P: Protocol> Setup<P> {
     /// The firmware goes astray: `fault`: into its fault handler; else the watchdog resets it.
     pub fn crash(&mut self, fault: bool) {
         unsafe { emu_crash(fault as i32) }
+    }
+    /// The cable is unplugged, or the computer sleeps (`false`); it wakes up again (`true`).
+    pub fn bus_silent(&mut self, resume: bool) {
+        unsafe { emu_bus_silent(resume as i32) }
     }
     /// The cable is unplugged and plugged in again.
     pub fn replug(&mut self, dtr: bool) {

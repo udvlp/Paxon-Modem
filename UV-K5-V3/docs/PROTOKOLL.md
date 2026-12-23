@@ -11,7 +11,7 @@ eingestellte Geschwindigkeit ist ohne Bedeutung.
 | Byte | Richtung | Bedeutung |
 |---|---|---|
 | `E8` | vom PC | Abgleich, alle 100 ms; Antwort `E9` (ein TNC) |
-| `E0` | vom PC | Kalibrierung: 15 s Dauersignal; Antwort `E0` am Ende |
+| `E0` | vom PC | Kalibrierung: 15 s Dauersignal; Antwort `E0` am Ende. Ohne ein `E8` in den letzten 3 s wird es ignoriert |
 | `80` + Bits | zum PC | Zustand, mindestens alle 500 ms: `08` DCD, `10` ein Frame folgt, `20` ein Frame ist gesendet |
 | `48` | zum PC | ein Frame konnte nicht gesendet werden; danach `A0`, damit er nicht als offen zählt |
 | `58` | zum PC | ein empfangener Frame ging verloren (USB-Puffer voll) |

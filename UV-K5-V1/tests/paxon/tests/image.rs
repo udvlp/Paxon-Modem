@@ -1053,3 +1053,16 @@ fn no_wrong_calibration_gets_written() {
     same(&s.heard(), &f);
     assert!(around(&s) == before);
 }
+
+/// A calibration byte from nowhere (a program that speaks something else, noise on the line): nobody
+/// is connected, so the transmitter stays off.
+#[test]
+fn no_calibration_without_a_host() {
+    let mut s = start(on(438_300_000, Mode::Afsk), Memory::Factory);
+    s.run_alone(4000);
+    s.raw(&[0xE0]);
+    for _ in 0..50 {
+        s.run_alone(20);
+        assert!(!s.keyed());
+    }
+}

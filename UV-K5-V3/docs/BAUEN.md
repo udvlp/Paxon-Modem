@@ -54,7 +54,8 @@ anstecken.
 - **Sichern:** https://armel.github.io/uvstudio/#dump-calib, die COM-Schnittstelle des Geräts wählen. Heraus
   kommt `calibration.dat` mit 512 Bytes.
 - **Zurückspielen:** https://armel.github.io/uvstudio/#restore-calib, nur die Sicherung **desselben Geräts**.
-  Währenddessen nicht ausschalten. Danach startet das Gerät neu.
+  Währenddessen nicht ausschalten; ist es doch passiert, noch einmal zurückspielen. Danach startet das Gerät
+  neu.
 
 Geschrieben wird erst, wenn die ganze Sicherung angekommen ist und glaubwürdige Sendeleistungen enthält;
 danach liest die Firmware alles zurück und vergleicht. Meldet UV Studio erst beim letzten Block einen Fehler,
@@ -75,8 +76,8 @@ Bisher nur im Emulator geprüft, nicht mit UV Studio an einem echten Gerät.
 3. Aus- und wieder einschalten.
 
 Die Kalibrierung bleibt dabei, wo sie ist. Kanäle und Einstellungen der Originalfirmware sollten auch noch da
-sein: Diese Firmware schreibt im SPI-Flash sonst nur den Sektor `0x1C8000`, und der ist im Werksabbild von UV
-Studio leer.
+sein: Diese Firmware schreibt im SPI-Flash sonst nur die Sektoren `0x015000` und `0x016000` (Version 1.1:
+`0x1C8000`), und die sind im Werksabbild von UV Studio leer.
 
 War vorher die **Firmware von armel (F4HWN)** auf dem Gerät, hat sie den SPI-Flash anders belegt. Dann erst
 wieder deren Fusion-Version ab 8.0.0 flashen, normal einschalten und in UV Studio *Factory reset* wählen: Das
@@ -102,5 +103,11 @@ im Emulator. Reihenfolge, die am wenigsten riskiert:
 ## Speicher
 
 - Flash ab `0x08002800` (118 KB hinter dem Bootloader), RAM 16 KB.
-- SPI-Flash: geschrieben wird der Sektor `0x1C8000`, den die Vorlage nicht benutzt. Die Kalibrierung bei
-  `0x010000` wird gelesen und nur beim [Zurückspielen](#kalibrierung-sichern-und-zurückspielen) geschrieben.
+- SPI-Flash: geschrieben werden die Sektoren `0x015000` und `0x016000`. Von `0x012000` bis `0x016FFF` ist das
+  Werksabbild leer, und auch armels Firmware lässt den Bereich frei. Ist der eine Sektor voll, wird der andere
+  gelöscht; die letzten Einstellungen sind so immer da. `0x1C8000`, wo Version 1.1 sie hatte, wird nur noch
+  gelesen: Dort liegen bei armel inzwischen Apps.
+- Die Kalibrierung bei `0x010000` wird gelesen und nur beim
+  [Zurückspielen](#kalibrierung-sichern-und-zurückspielen) geschrieben. Steht in ihrem Sektor noch etwas
+  anderes, kommt davon vorher eine Kopie in den freien der beiden Sektoren; nach einem Stromausfall stellt der
+  nächste Start es wieder her.

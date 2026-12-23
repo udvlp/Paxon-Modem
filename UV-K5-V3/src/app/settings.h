@@ -25,7 +25,7 @@ typedef struct {
     uint8_t fsk_tx;     /* FSK_TX_... */
     uint8_t light;      /* LIGHT_... */
     uint8_t ctcss;      /* FM, sent: 0 none, else ctcss_tones[ctcss - 1] */
-    uint8_t reserved[8]; /* 0 */
+    uint8_t reserved[4]; /* 0 */
 } settings_t;
 
 extern settings_t settings;
@@ -36,8 +36,10 @@ extern const uint16_t ctcss_tones[CTCSS_TONES]; /* 0.1 Hz */
 void settings_load(void);
 /* Saves some seconds later. */
 void settings_changed(void);
-/* `idle`: the radio can spare 50 ms now. */
-void settings_poll(uint32_t ms, bool idle);
+/* `idle`: the radio can spare some time now: a millisecond, once in a while 0.3 s. True: it took it. */
+bool settings_poll(uint32_t ms, bool idle);
+/* The one of the two sectors (0, 1) that does not hold the last settings. */
+unsigned settings_spare(void);
 
 /* Frequencies the receiver takes, Hz. */
 bool frequency_ok(uint32_t hz);
