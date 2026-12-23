@@ -884,7 +884,7 @@ fn calibration_can_be_backed_up() {
     s.stat_reset();
     let (number, rest) = tool_answer(&after_6pack(s.tool(0x0514, &[1, 2, 3, 4], 100)));
     assert_eq!((number, rest.len()), (0x0515, 36));
-    assert_eq!(&rest[..16], b"UV-K5-V1 1.2\0\0\0\0");
+    assert_eq!(&rest[..16], b"UV-K5-V1 1.3\0\0\0\0");
     for (step, wait) in [(16u8, 20), (128, 60)] {
         for from in [(0u32, 0x2000u32, 0u32)] {
             for at in (from.0..from.1).step_by(step as usize) {
@@ -1052,6 +1052,52 @@ fn no_wrong_calibration_gets_written() {
     s.run(8000);
     same(&s.heard(), &f);
     assert!(around(&s) == before);
+}
+
+/// Paxon runs, and one wrong bit on the line makes a calibration byte out of its resync byte or its
+/// LED byte, or one falls into a frame: the transmitter stays off.
+#[test]
+fn no_calibration_by_a_damaged_byte() {
+    let mut s = start(on(438_300_000, Mode::Afsk), Memory::Factory);
+    let damaged: [&[u8]; 5] =
+        [&[0xE0], &[0xE0, 0x60], &[0xE8, 0xE0], &[0xE0, 0x60, 0x40, 0x3E], &[0x40, 0x01, 0xE0, 0x02, 0x40]];
+    for d in damaged {
+        s.raw(&[0xE8]);
+        s.run_alone(100);
+        s.raw(d);
+        s.run_alone(100);
+        s.raw(&[0xE8]);
+        for _ in 0..25 {
+            s.run_alone(20);
+            assert!(!s.keyed(), "{d:02x?}");
+        }
+    }
+    // the same with the driver itself at the port, between two of its resync bytes
+    for _ in 0..10 {
+        while !s.just_synced() {
+            s.run(1);
+        }
+        s.run(40);
+        s.raw(&[0xE0]);
+        for _ in 0..25 {
+            s.run(20);
+            assert!(!s.keyed());
+        }
+    }
+}
+
+/// The plain 6PACK driver sends the calibration byte alone, up to a second before the next.
+#[test]
+fn sixpack_calibrates() {
+    let mut s = Setup::image(Sixpack::new(&params()).with_seed(1), Memory::Factory, 57600);
+    s.run(1800);
+    s.calibrate(1);
+    s.run(1500);
+    assert!(s.keyed());
+    s.calibrate(0);
+    s.run(16_000);
+    assert_eq!(s.paxon.calibrating(), (0, false));
+    assert!(!s.keyed());
 }
 
 /// A calibration byte from nowhere (a program that speaks something else, noise on the line): nobody

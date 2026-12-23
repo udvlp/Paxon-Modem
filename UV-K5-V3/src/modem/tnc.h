@@ -12,7 +12,7 @@
 
 /* Shown on the display and told to the host. */
 #ifndef FIRMWARE_VERSION /* the UV-K5 V1 has its own */
-#define FIRMWARE_VERSION "1.1"
+#define FIRMWARE_VERSION "1.2"
 #endif
 
 enum {

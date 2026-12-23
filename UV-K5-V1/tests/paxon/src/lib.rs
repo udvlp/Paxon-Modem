@@ -224,6 +224,10 @@ impl<P: Protocol> Setup<P> {
     pub fn raw(&mut self, p: &[u8]) {
         unsafe { emu_host(p.as_ptr(), p.len() as u32) };
     }
+    /// The answer to a resync byte is the last thing the radio has sent.
+    pub fn just_synced(&self) -> bool {
+        self.from_radio.last() == Some(&0xE9)
+    }
     /// The priority byte the radio has sent last.
     pub fn state(&self) -> u8 {
         *self.from_radio.iter().rev().find(|b| *b & 0xC0 == 0x80).unwrap()

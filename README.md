@@ -14,6 +14,7 @@ The two radios have different processors; each firmware runs only on its own.
 
 | | [UV-K5 V3](UV-K5-V3/README.md) | [UV-K5 V1](UV-K5-V1/README.md) |
 |---|---|---|
+| Current version | 1.2 | 1.3 (pre-release) |
 | Processor, radio chip | PY32F071, BK4829 | DP32G030, BK4819 |
 | Connection to the PC | USB-C | serial programming cable on the Kenwood jack |
 | AFSK 1200 | receive and transmit | transmit; receive with limitations (see below) |

@@ -11,13 +11,23 @@ eingestellte Geschwindigkeit ist ohne Bedeutung.
 | Byte | Richtung | Bedeutung |
 |---|---|---|
 | `E8` | vom PC | Abgleich, alle 100 ms; Antwort `E9` (ein TNC) |
-| `E0` | vom PC | Kalibrierung: 15 s Dauersignal; Antwort `E0` am Ende. Ohne ein `E8` in den letzten 3 s wird es ignoriert |
+| `E0` | vom PC | Kalibrierung: 15 s Dauersignal; Antwort `E0` am Ende. Zählt nur zusammen mit dem nächsten `E8`, siehe unten |
 | `80` + Bits | zum PC | Zustand, mindestens alle 500 ms: `08` DCD, `10` ein Frame folgt, `20` ein Frame ist gesendet |
 | `48` | zum PC | ein Frame konnte nicht gesendet werden; danach `A0`, damit er nicht als offen zählt |
 | `58` | zum PC | ein empfangener Frame ging verloren (USB-Puffer voll) |
 
-LED-Bytes und andere Prioritätsbytes vom PC werden angenommen und nicht ausgewertet. Während des
-Sendens ist DCD aus.
+LED-Bytes und andere Prioritätsbytes vom PC werden angenommen und nicht ausgewertet (LED-Bytes nur nach
+`E0`). Während des Sendens ist DCD aus.
+
+`E0` schaltet den Sender ein, und auf einer seriellen Leitung wird schon durch ein falsches Bit aus `E8` oder
+einem LED-Byte ein `E0`. Darum startet das Dauersignal erst, wenn der PC im gewohnten Takt weitermacht:
+
+- `E0 E8` direkt hintereinander, höchstens 500 ms nach dem vorigen `E8` (Gerätetyp PR430), oder
+- `E0`, dann das LED-Byte für TNC 0 und direkt dahinter `E8`, höchstens 1,5 s nach dem vorigen `E8`
+  (Gerätetyp 6PACK).
+
+„Direkt“ heißt innerhalb von 10 ms. Jedes andere Byte dazwischen verwirft das `E0`. Beim Gerätetyp 6PACK sieht
+ein `E0`, das zwischen zwei Takten aus dem Nichts kommt, genauso aus wie ein echtes und startet weiterhin.
 
 ## Frames
 
@@ -51,7 +61,7 @@ Alle Zahlen mit dem höchsten Byte zuerst.
 | `03` Leistung | ein Byte | keine |
 | `10` Zustand | – | ungefragt alle 500 ms: S-Wert 0–63 (−125 bis −50 dBm), Mitte `80`, Pegel |
 | `20` Frequenz in Hz | leer: Frage; sonst Empfang (32 Bit, Hz), Ablage (32 Bit mit Vorzeichen, Hz) | dieselbe Form |
-| `21` Version | – | Text, `UV-K5-V3 6PACK 1.1` |
+| `21` Version | – | Text, `UV-K5-V3 6PACK 1.2` |
 
 `20` und `21` sind **eigene Erweiterungen**, die der PR430 nicht kennt: Das Kommando `01` kann 2 m
 nicht ausdrücken. Paxon NT benutzt `20` in der Version **nach 4.0.4045**: Es fragt damit, wenn in den

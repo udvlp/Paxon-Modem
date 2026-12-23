@@ -105,9 +105,13 @@ int main(void)
         ui_poll(ms);
         if (settings_poll(ms, radio_idle()))
             radio_skip();
-        /* Until the next interrupt: a sample, a bit, USB, at the latest the next millisecond. */
-        if (n < HOST_BYTES)
-            __WFI();
+        /* Until the next millisecond, not only the next sample or bit: the interrupts take care of
+         * them, and the ring of the samples holds 13 ms. */
+        if (n < HOST_BYTES) {
+            do
+                __WFI();
+            while (ms_ticks == ms);
+        }
     }
 }
 

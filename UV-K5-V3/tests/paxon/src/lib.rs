@@ -208,6 +208,23 @@ impl<P: Protocol> Setup<P> {
         }
     }
 
+    /// Instead of Paxon the host sends these bytes at these times (ms); what the modules of the
+    /// firmware send within `ms`.
+    pub fn script(&mut self, bytes: &[(u32, &[u8])], ms: u32) -> Vec<u8> {
+        assert!(!self.emulated);
+        let mut all = Vec::new();
+        for now in 0..ms {
+            for b in bytes.iter().filter(|(at, _)| *at == now).flat_map(|(_, b)| *b) {
+                assert!(unsafe { sim_input(*b) } != 0);
+            }
+            unsafe { sim_ms() };
+            let mut buf = [0u8; 4096];
+            let n = unsafe { sim_output(buf.as_mut_ptr(), buf.len() as u32) } as usize;
+            all.extend(&buf[..n]);
+        }
+        all
+    }
+
     pub fn allow_tx(&mut self, on: bool) {
         unsafe { sim_allow_tx(on as i32) }
     }

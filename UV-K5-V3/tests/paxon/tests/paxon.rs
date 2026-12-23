@@ -3,7 +3,7 @@
 use devices::DeviceStatus;
 use devices::pr430::{Mode, Pr430, Radio};
 use devices::sixpack::Sixpack;
-use devices::tnc::TncParams;
+use devices::tnc::{Protocol, TncParams};
 use uvk5v3_paxon_test::{MODE_AFSK, MODE_FM, MODE_FSK, Setup, frame};
 
 fn params() -> TncParams {
@@ -151,6 +151,54 @@ fn pr430_calibration() {
     assert_eq!(s.paxon.calibrating(), (0, true));
     s.run(1500);
     assert_eq!(s.paxon.calibrating(), (0, false));
+}
+
+/// Both drivers start it at whatever point of their second the user asks for it.
+#[test]
+fn calibration_at_any_time() {
+    /// Its end is the only E0 of the radio.
+    fn runs<P: Protocol>(mut s: Setup<P>, after: u64) -> bool {
+        s.run(2500 + after);
+        s.calibrate(1);
+        s.run(200);
+        s.calibrate(0);
+        s.run(16_500);
+        s.from_radio.iter().filter(|b| **b == 0xE0).count() == 1
+    }
+    for after in (0..1000).step_by(49) {
+        assert!(runs(pr430(Radio::default(), 438_300_000, MODE_AFSK), after), "PR430, {after} ms");
+        let sixpack = Sixpack::new(&params()).with_seed(1);
+        assert!(runs(Setup::new(sixpack, 144_800_000, MODE_AFSK), after), "6PACK, {after} ms");
+    }
+}
+
+/// The bytes at their times, ms; whether a calibration has started (it ends with E0).
+fn calibrates(bytes: &[(u32, &[u8])]) -> bool {
+    let mut s = pr430(Radio::default(), 438_300_000, MODE_AFSK);
+    s.script(bytes, 18_000).contains(&0xE0)
+}
+
+/// CALIBRATE counts only in the rhythm of Paxon's drivers, not as a damaged byte.
+#[test]
+fn no_calibration_by_a_damaged_byte() {
+    // as the drivers send it
+    assert!(calibrates(&[(0, &[0xE8]), (100, &[0xE0, 0xE8])]));
+    assert!(calibrates(&[(0, &[0xE8]), (100, &[0xE0, 0xE8, 0x60])]));
+    assert!(calibrates(&[(0, &[0x60, 0xE8]), (300, &[0xE0]), (1000, &[0x60, 0xE8])]));
+    assert!(calibrates(&[(0, &[0x60, 0xE8, 0xE0]), (1000, &[0x70, 0xE8])]));
+    // PR430: out of the RESYNC, also in the second with the LED byte and a question
+    assert!(!calibrates(&[(0, &[0xE8]), (100, &[0xE0]), (200, &[0xE8])]));
+    assert!(!calibrates(&[(0, &[0xE8]), (100, &[0xE0, 0x60]), (200, &[0xE8])]));
+    assert!(!calibrates(&[(0, &[0xE8]), (100, &[0xE0, 0x60, 0x40, 0x3E]), (200, &[0xE8])]));
+    // out of the LED byte
+    assert!(!calibrates(&[(0, &[0xE8, 0xE0]), (100, &[0xE8])]));
+    // 6PACK: out of the RESYNC, out of the LED byte
+    assert!(!calibrates(&[(0, &[0x60, 0xE8]), (1000, &[0x60, 0xE0]), (2000, &[0x60, 0xE8])]));
+    assert!(!calibrates(&[(0, &[0x60, 0xE8]), (1000, &[0xE0, 0xE8]), (2000, &[0x60, 0xE8])]));
+    // from nowhere, in a frame, without a host
+    assert!(!calibrates(&[(0, &[0xE8]), (50, &[0xE0]), (100, &[0xE8]), (200, &[0xE8])]));
+    assert!(!calibrates(&[(0, &[0xE8, 0x40, 0x01, 0xE0, 0x02, 0x40]), (100, &[0xE8])]));
+    assert!(!calibrates(&[(0, &[0xE0, 0xE8])]));
 }
 
 #[test]

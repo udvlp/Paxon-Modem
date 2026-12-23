@@ -23,6 +23,7 @@
 #define FRAME_MARK  0x40u
 #define TX_UNDERRUN 0x48u
 #define RX_FULL     0x58u
+#define LED         0x60u /* + 0x08 CON, + 0x10 STA, + number of the TNC */
 /* ---- the byte in front of a frame ---- */
 #define LEAD_COMMAND 0xFEu
 #define LEAD_MAX_TX  0xFBu
@@ -45,6 +46,13 @@
 #define QUIET_MS   30u
 /* Its RESYNC waits behind the frame: the answer comes by itself, or it takes the TNC for gone. */
 #define SYNC_MS    1000u
+/* CALIBRATE keys the transmitter for 15 s, and on a serial line one wrong bit makes it out of
+ * RESYNC or an LED byte. So it only counts once the host goes on as Paxon does: the PR430 driver
+ * sends CALIBRATE RESYNC in one go, 100 ms after the last RESYNC; the 6PACK driver CALIBRATE, then
+ * with its next second LED RESYNC. A damaged byte leaves a gap in this rhythm. */
+#define CAL_GAP_MS    10u   /* to the RESYNC, from the byte before it */
+#define CAL_DIRECT_MS 500u  /* from one RESYNC to the next, without */
+#define CAL_LED_MS    1500u /* and with the LED byte between */
 
 /* byte in front, frame, checksum */
 #define COOKED_MAX (1u + FRAME_MAX + 1u)
@@ -54,6 +62,8 @@ static struct {
     uint32_t host_at, command_at, alive_at, state_at, stall_at, input_at, sync_at;
     uint32_t lost_tx, lost_rx;
     bool host, command;
+    enum { CAL_NONE, CAL_SEEN, CAL_LED } calibrate; /* CALIBRATE is there, the LED byte as well */
+    uint32_t calibrate_at, resync_at; /* the last byte of it, the last RESYNC */
     bool dcd, tx;
     /* from the host */
     bool in_frame, overflow;
@@ -273,6 +283,13 @@ static void data_char(uint8_t c)
         t.overflow = true;
 }
 
+/* Whether this RESYNC confirms the CALIBRATE before it. */
+static bool calibration_meant(void)
+{
+    return t.host && t.calibrate != CAL_NONE && t.ms - t.calibrate_at < CAL_GAP_MS
+        && t.ms - t.resync_at < (t.calibrate == CAL_LED ? CAL_LED_MS : CAL_DIRECT_MS);
+}
+
 bool tnc_input(uint8_t b)
 {
     t.input_at = t.ms;
@@ -285,16 +302,26 @@ bool tnc_input(uint8_t b)
         t.host_at = t.command_at = t.ms;
         return false;
     }
+    bool meant = b == RESYNC && calibration_meant();
+    if ((b & 0xE0u) != LED)
+        t.calibrate = CAL_NONE;
     if (b == RESYNC) {
+        if (meant)
+            port_calibrate();
         t.host = true;
-        t.host_at = t.sync_at = t.ms;
+        t.host_at = t.sync_at = t.resync_at = t.ms;
         send_byte(RESYNC + 1u); /* one TNC in the ring */
     } else if (b == CALIBRATE) {
-        /* it keys the transmitter: not by a byte of a program with another baud rate */
-        if (t.host)
-            port_calibrate();
+        t.calibrate = CAL_SEEN;
+        t.calibrate_at = t.ms;
+    } else if ((b & 0xE0u) == LED) {
+        if (t.calibrate != CAL_NONE) {
+            if (!(b & 7u)) /* TNC 0 */
+                t.calibrate = CAL_LED;
+            t.calibrate_at = t.ms;
+        }
     } else if (b & 0x80u) {
-        /* the LED byte, the announcement of a frame, other TNCs: nothing to do */
+        /* the announcement of a frame, other TNCs: nothing to do */
     } else if ((b & 0xF8u) == FRAME_MARK) {
         if (t.in_frame && t.n > 1u && t.group != 1u)
             end_of_frame();
