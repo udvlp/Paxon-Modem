@@ -38,7 +38,7 @@ Oben steht `HOST`, sobald Paxon läuft; ein `USB` gibt es nicht. Mit ungefiltert
 | Bandwidth | 25, 12.5 kHz | Bandbreite |
 | Shift | 0, ±0.6, ±1.6, ±7.6, −9.4 MHz | Ablage |
 | Speaker | Off, On | Lautsprecher: Mithören der Daten |
-| Squelch (FM) | 0–9 | Rauschsperre; 0: offen |
+| Squelch (FM) | 0–9 | Rauschsperre nach Pegel und Rauschen, mit den Schwellen der Werkskalibrierung wie in der Originalfirmware; 0: offen |
 | CTCSS (FM) | Off, 67.0–254.1 Hz | Unterton beim Senden |
 | Audio (FM) | Voice, Flat | `Flat`: ohne Filter, Rauschsperre immer offen, für ein Soundmodem am PC |
 | Flat TX level | 0–40 | Hub mit `Flat`, 0,75 dB je Stufe, 16 ab Werk |
@@ -70,4 +70,5 @@ Gegenüber der [Beschreibung des V3](../../UV-K5-V3/docs/PROTOKOLL.md):
 | volle Warteschlange | bremst nicht: Was in die 8192 Bytes nicht passt, wird sofort mit `48 A0` gemeldet |
 | `02` Modus | `80` (FSK 9600) wird nicht übernommen, die Antwort nennt den geltenden Modus |
 | `10` Zustand | Pegel immer 0, der Prozessor sieht das Audio nicht |
-| `21` Version | `UV-K5-V1 6PACK 1.3` |
+| `21` Version | `UV-K5-V1 6PACK 1.4` |
+| `70`–`76` Messbefehle | gibt es nicht |

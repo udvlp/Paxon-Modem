@@ -426,6 +426,56 @@ fn silent_after_the_watchdog() {
     silent_after_a_crash(false);
 }
 
+/// The squelch opens for a signal, not for noise, however strong: up to 1.3 it went by the level alone. The
+/// thresholds are those of the calibration, on both bands.
+#[test]
+fn squelch_tells_noise_from_a_signal() {
+    for (hz, band, memory) in [
+        (438_300_000, 0, Memory::Factory),
+        (145_500_000, 0x60, Memory::Factory),
+        (145_500_000, 0, Memory::Blank),
+    ] {
+        let mut s = start(on(hz, Mode::Fm), memory);
+        s.at_receiver(-85, 70);
+        s.run(500);
+        assert!(!s.speaker() && s.bk(0x33) & 1 == 0, "{hz}: open without a signal");
+        if matches!(memory, Memory::Factory) {
+            let c = |i: u32| s.eeprom(0x1E00 + band + 16 * i + 3) as u32;
+            assert_eq!(s.bk(0x78), c(0) << 8 | c(1));
+            assert_eq!(s.bk(0x4F), c(3) << 8 | c(2));
+            assert_eq!((s.bk(0x4D), s.bk(0x4E)), (0xA000 | c(4), 0x6C00 | c(5)));
+        }
+        s.at_receiver(-100, 5);
+        s.run(50);
+        assert!(s.speaker() && s.bk(0x33) & 1 != 0, "{hz}: closed at a signal");
+        s.at_receiver(-85, 70);
+        s.run(50);
+        assert!(!s.speaker() && s.bk(0x33) & 1 == 0, "{hz}: open after the signal");
+    }
+}
+
+/// A new level in the menu counts at once.
+#[test]
+fn squelch_follows_the_menu() {
+    let mut s = start(on(145_500_000, Mode::Fm), Memory::Factory);
+    let before = s.bk(0x78);
+    s.keys(&[Key::Menu]);
+    s.keys(&[Key::Down; 5]);
+    s.keys(&[Key::Menu, Key::Up]);
+    s.run(100);
+    assert_eq!(s.bk(0x78), before + 0x0303);
+}
+
+/// AFC is for FM: with data it runs away on the noise in the V3 and loses the first frame after a pause.
+/// The emulator has no AFC, so this looks at the switch only (REG_73, bit 4 turns it off).
+#[test]
+fn no_afc_with_data() {
+    for (hz, mode, off) in [(438_300_000, Mode::Afsk, true), (145_500_000, Mode::Fm, false)] {
+        let s = start(on(hz, mode), Memory::Factory);
+        assert_eq!(s.bk(0x73) & 0x10 != 0, off, "{hz}");
+    }
+}
+
 /// Squelch 0 in FM never closes: that is no reason not to save.
 #[test]
 fn saves_with_an_open_squelch() {
@@ -884,7 +934,7 @@ fn calibration_can_be_backed_up() {
     s.stat_reset();
     let (number, rest) = tool_answer(&after_6pack(s.tool(0x0514, &[1, 2, 3, 4], 100)));
     assert_eq!((number, rest.len()), (0x0515, 36));
-    assert_eq!(&rest[..16], b"UV-K5-V1 1.3\0\0\0\0");
+    assert_eq!(&rest[..16], b"UV-K5-V1 1.4\0\0\0\0");
     for (step, wait) in [(16u8, 20), (128, 60)] {
         for from in [(0u32, 0x2000u32, 0u32)] {
             for at in (from.0..from.1).step_by(step as usize) {

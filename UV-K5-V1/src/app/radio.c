@@ -97,11 +97,15 @@ static uint8_t tx_mode;
 static uint32_t tx_f;
 static bool tx_flat;
 static int rssi = -160;
-static uint32_t rssi_at, battery_at;
+static uint32_t rssi_at, squelch_at, battery_at;
 static uint16_t battery; /* 10 mV */
 
 /* ---- calibration of the factory ---- */
 static uint8_t power_table[2][3][3]; /* VHF, UHF; low, mid, high; three frequencies */
+/* UHF, VHF; what opens and closes the squelch: signal (0.5 dB above -160 dBm), noise and glitches, each at
+ * the levels 0 to 9 */
+enum { SQ_OPEN_RSSI, SQ_CLOSE_RSSI, SQ_OPEN_NOISE, SQ_CLOSE_NOISE, SQ_CLOSE_GLITCH, SQ_OPEN_GLITCH, SQ_VALUES };
+static uint8_t squelch_table[2][SQ_VALUES][10];
 static uint16_t battery_cal = 2000;
 static uint16_t af_gain;
 
@@ -129,6 +133,9 @@ static void bit_isr(void)
 
 static void load_calibration(void)
 {
+    for (unsigned band = 0; band < 2u; band++)
+        for (unsigned i = 0; i < SQ_VALUES; i++)
+            eeprom_read(EEPROM_CALIBRATION + 0x60u * band + 0x10u * i, squelch_table[band][i], 10);
     eeprom_read(EEPROM_CALIBRATION + 0xD0u + 2u * 16u, power_table[0], 9);
     eeprom_read(EEPROM_CALIBRATION + 0xD0u + 5u * 16u, power_table[1], 9);
     uint16_t v;
@@ -392,6 +399,31 @@ static bool flat(void)
     return settings.mode == MODE_FM && settings.audio == AUDIO_FLAT;
 }
 
+/* The squelch of the chip. It opens when signal, noise and glitches all are on the good side of what the
+ * factory has set, as in the original firmware. The level alone says little: the noise at the antenna
+ * may be stronger than a good signal elsewhere. */
+static void squelch_setup(void)
+{
+    unsigned level = settings.squelch;
+    uint8_t v[SQ_VALUES];
+    for (unsigned i = 0; i < SQ_VALUES; i++)
+        v[i] = squelch_table[settings.frequency < VHF_UHF][i][level];
+    if (v[SQ_OPEN_RSSI] == 0u || v[SQ_OPEN_RSSI] == 0xFFu || v[SQ_CLOSE_RSSI] > v[SQ_OPEN_RSSI] ||
+        v[SQ_OPEN_NOISE] == 0u || v[SQ_CLOSE_NOISE] > 127u || v[SQ_OPEN_NOISE] > v[SQ_CLOSE_NOISE] ||
+        v[SQ_OPEN_GLITCH] == 0u || v[SQ_CLOSE_GLITCH] == 0u) {
+        /* no calibration: something that works */
+        v[SQ_OPEN_RSSI] = (uint8_t)(50u + 5u * level);
+        v[SQ_CLOSE_RSSI] = (uint8_t)(v[SQ_OPEN_RSSI] - 6u);
+        v[SQ_OPEN_NOISE] = (uint8_t)(64u - 4u * level);
+        v[SQ_CLOSE_NOISE] = (uint8_t)(v[SQ_OPEN_NOISE] + 5u);
+        v[SQ_OPEN_GLITCH] = v[SQ_CLOSE_GLITCH] = (uint8_t)(100u - 9u * level);
+    }
+    bk_write(0x4D, (uint16_t)(0xA000u | v[SQ_CLOSE_GLITCH]));
+    bk_write(0x4E, (uint16_t)(0x6C00u | v[SQ_OPEN_GLITCH])); /* with the delays of the original */
+    bk_write(0x4F, (uint16_t)(v[SQ_CLOSE_NOISE] << 8 | v[SQ_OPEN_NOISE]));
+    bk_write(0x78, (uint16_t)(v[SQ_OPEN_RSSI] << 8 | v[SQ_CLOSE_RSSI]));
+}
+
 static void rx_setup(void)
 {
     bool fm = settings.mode == MODE_FM;
@@ -409,9 +441,11 @@ static void rx_setup(void)
     bk_write(0x7D, 0xE940u | 16u); /* microphone */
     bk_write(0x43, bandwidth());
     bk_frequency(settings.frequency / 10u);
-    /* FM; compander, VOX and scrambler off; AFC on */
+    /* FM; compander, VOX and scrambler off */
     bk_modify(0x31, 0x000E, 0);
-    bk_modify(0x73, 0x0010, 0);
+    /* AFC only for FM: in the BK4829 of the V3 it runs away on the noise without a signal and comes back too
+     * slowly, the first frame after a pause is lost. Not measured with the BK4819. */
+    bk_modify(0x73, 0x0010, fm ? 0 : 0x0010);
     /* flat: no filters, no de-emphasis and no DC filter; the rest is for sending */
     bk_write(0x2B, flat() ? 0x0707 : 0);
     bk_write(0x7E, (uint16_t)(flat() ? reg_7e & ~0x003Fu : reg_7e));
@@ -421,6 +455,8 @@ static void rx_setup(void)
     bk_write(0x3D, 0x2AAB);
     bk_write(0x48, (uint16_t)(flat() ? af_gain | 15u : af_gain));
     bk_write(0x47, flat() ? 0x6140 : 0x6142);
+    if (fm)
+        squelch_setup();
     /* on */
     bk_write(0x37, 0x1F0F);
     bk_write(0x30, 0);
@@ -438,8 +474,7 @@ static void rx_setup(void)
 
 static void squelch(void)
 {
-    int open = -128 + 4 * settings.squelch;
-    bool on = settings.squelch == 0 || rssi >= open || (dcd && rssi >= open - 3);
+    bool on = settings.squelch == 0 || (bk_read(0x0C) & 2u);
     set_dcd(on);
     /* a modem on the computer decides itself */
     if (on || flat())
@@ -838,12 +873,14 @@ void radio_poll(uint32_t ms)
     if (ms - rssi_at >= 50u) {
         rssi_at = ms;
         rssi = bk_rssi_dbm();
-        if (settings.mode == MODE_FM)
-            squelch();
     }
     bool fm = settings.mode == MODE_FM;
-    if (!fm)
+    if (!fm) {
         fsk_poll();
+    } else if (ms - squelch_at >= 10u) {
+        squelch_at = ms;
+        squelch();
+    }
     if (ms - battery_at >= 2000u) {
         battery_at = ms;
         measure_battery();

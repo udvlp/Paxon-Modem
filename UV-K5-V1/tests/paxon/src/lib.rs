@@ -34,6 +34,7 @@ unsafe extern "C" {
     fn emu_eeprom(a: u32) -> u32;
     fn emu_set_eeprom(a: u32, v: u32);
     fn emu_calibration_open();
+    fn emu_squelch(level: i32, noise: i32);
 }
 
 /// The firmware has one state: one test at a time.
@@ -188,6 +189,10 @@ impl<P: Protocol> Setup<P> {
     }
     pub fn eeprom(&self, a: u32) -> u8 {
         unsafe { emu_eeprom(a) as u8 }
+    }
+    /// Level (dBm) and noise at the receiver from now on, while the other station is silent.
+    pub fn at_receiver(&mut self, level: i32, noise: i32) {
+        unsafe { emu_squelch(level, noise) }
     }
     /// The other station is on this frequency (Hz) only.
     pub fn air_only(&mut self, hz: u32) {

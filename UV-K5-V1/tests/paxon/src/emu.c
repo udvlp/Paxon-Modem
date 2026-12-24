@@ -152,6 +152,9 @@ static uint16_t bk_value; /* being read */
 static uint64_t scl_edge;
 static uint32_t min_scl = 1000000;
 static int rssi_idle, rssi_signal;
+/* What the squelch goes by besides the level: high without a signal. */
+static int noise_idle;
+static bool sq_open;
 static uint16_t irq, irq_read;
 
 static uint32_t bk_freq(void) { return ((uint32_t)bk[0x39] << 16) | bk[0x38]; }
@@ -294,6 +297,16 @@ static void bk_put(uint32_t reg, uint16_t v)
     }
 }
 
+static bool squelch_open(void)
+{
+    int level = (bk_hears() ? rssi_signal : rssi_idle) * 2 + 320, noise = bk_hears() ? 5 : noise_idle;
+    if (sq_open)
+        sq_open = level >= (bk[0x78] & 0xFF) && noise <= (bk[0x4F] >> 8 & 0x7F) && noise <= (bk[0x4D] & 0xFF);
+    else
+        sq_open = level >= bk[0x78] >> 8 && noise <= (bk[0x4F] & 0x7F) && noise <= (bk[0x4E] & 0xFF);
+    return sq_open;
+}
+
 static uint16_t bk_get(uint32_t reg)
 {
     fsk_run();
@@ -309,7 +322,7 @@ static uint16_t bk_get(uint32_t reg)
     if (reg == 0x0B)
         return m.found;
     if (reg == 0x0C)
-        return irq != 0;
+        return (uint16_t)((irq != 0) | squelch_open() << 1);
     return bk[reg];
 }
 
@@ -1142,6 +1155,13 @@ void emu_init(const uint8_t *image, uint32_t len, int memory, uint32_t baud)
         for (unsigned i = 0; i < sizeof eeprom; i++)
             if (i < 0x1D80 || i >= 0x1E00)
                 eeprom[i] = (uint8_t)(i * 7 + (i >> 8)); /* every place different */
+        for (unsigned b = 0; b < 2; b++) /* squelch */
+            for (unsigned l = 0; l < 10; l++) {
+                uint8_t *q = eeprom + CALIBRATION + 0x60 * b + l, s = (uint8_t)(b * 2 + l * 3);
+                q[0x00] = 70 + s, q[0x10] = 66 + s; /* level */
+                q[0x20] = 50 - s, q[0x30] = 54 - s; /* noise */
+                q[0x40] = 90 - s, q[0x50] = 86 - s; /* glitches */
+            }
         static const uint8_t p[3][3] = {{40, 42, 45}, {70, 74, 80}, {120, 126, 134}};
         for (unsigned b = 0; b < 7; b++)
             memcpy(eeprom + 0x1ED0 + b * 16, p, 9);
@@ -1166,6 +1186,8 @@ void emu_init(const uint8_t *image, uint32_t len, int memory, uint32_t baud)
     mon_running = false;
     rssi_idle = -124;
     rssi_signal = -90;
+    noise_idle = 70;
+    sq_open = false;
     battery_v = 7.9;
     air_only = 0;
     max_round = max_isr = max_bias = 0;
@@ -1272,6 +1294,11 @@ uint32_t emu_air_heard(uint8_t *to, uint32_t max)
 void emu_key(int col, int row) { key_col = col; key_row = row; }
 void emu_ptt(int on) { ptt = on != 0; }
 void emu_battery(double v) { battery_v = v; }
+void emu_squelch(int level, int noise)
+{
+    rssi_idle = level;
+    noise_idle = noise;
+}
 uint32_t emu_bk(uint32_t reg) { return bk[reg & 127]; }
 int emu_keyed(void) { return bk_keyed(); }
 int emu_speaker(void) { return (g_out[PC] & 0x10u) != 0; }
