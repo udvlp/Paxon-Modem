@@ -44,6 +44,7 @@ unsafe extern "C" {
     fn emu_stat(i: i32) -> u32;
     fn emu_stat_reset();
     fn emu_air_only(f: u32);
+    fn emu_clock(off: f64, phase: u32);
     fn emu_crash(fault: i32);
     fn emu_replug(dtr: i32);
     fn emu_bus_silent(resume: i32);
@@ -267,6 +268,10 @@ impl<P: Protocol> Setup<P> {
     /// The other station is on this frequency (Hz) only.
     pub fn air_only(&mut self, hz: u32) {
         unsafe { emu_air_only(hz / 10) }
+    }
+    /// The processor is faster by this share; the phase (of 2^20) at which the tone generator starts.
+    pub fn clock(&mut self, off: f64, phase: u32) {
+        unsafe { emu_clock(off, phase) }
     }
     /// The firmware goes astray: `fault`: into its fault handler; else the watchdog resets it.
     pub fn crash(&mut self, fault: bool) {

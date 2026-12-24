@@ -45,6 +45,95 @@ Nur für den **UV-K5 V3** (Prozessor PY32F071). Ältere UV-K5 haben einen andere
 
 Der Bootloader bleibt unberührt.
 
+Ohne Browser schreibt statt Schritt 3 auch ein Skript die Firmware, mit demselben Protokoll. Es sucht das Gerät
+selbst und sendet erst, wenn sich ein Bootloader 7.x gemeldet hat:
+
+```powershell
+./flash.ps1
+```
+
+`-Check` sieht nur nach, `-Port COM9` wählt einen von mehreren, `-Image` eine andere Datei. Am Gerät
+erprobt mit Bootloader 7.00.07; es startete danach von selbst neu. Die COM-Nummer kann im Bootloader eine andere
+sein.
+
+## Messwerte mit 9600 Baud
+
+Vom 24.12.2026, Version 1.3, zwei UV-K5 V3 auf 438,100 MHz, kleinste Leistung, beide im selben Haus. Gezählt sind beide
+Richtungen zusammen.
+
+| Daten je Frame | TXDELAY | angekommen |
+|---|---|---|
+| 20 Bytes | 120 ms | 1000 von 1000 |
+| 250 Bytes | 120 ms | 200 von 200 |
+| 20 Bytes | 10, 40, 50, 60, 80 und 100 ms | je 200 von 200 |
+| 20 Bytes, direkt nach 1200 Baud | 60 ms | 398 von 400, es fehlte je Richtung der erste |
+| 20 Bytes, aufgezeichnet | 50 ms | 598 von 600 |
+
+Gemessen ist das mit einem Stand kurz vor der Veröffentlichung. Beide Arten von Verlusten sind geklärt und behoben (unten,
+„Generatoren auf null“ und „Entscheider“). Mit der fertigen Version 1.3 und 60 ms kamen an: der erste Frame nach dem
+Einschalten in beiden Richtungen, danach 8 von 8, und direkt nach 1200 Baud 20 von 20. Eine große Zählung damit steht noch
+aus, vor allem bei 50 ms. Unter 38 ms wird TXDELAY nie: Darum ist 10 ms tatsächlich 38.
+
+Was dafür nötig war:
+
+- **Sendefilter:** Den Weg vom Tongenerator zum Sender begrenzt ein Tiefpass bei 3 kHz. Ihn öffnet eins der nicht
+  dokumentierten Bits 3 bis 5 in `REG_2B`; wie die übrigen dort wirkt es nur, wenn es vor `REG_30` geschrieben
+  wird. `REG_43` = `31E8` öffnet weiter als `3128`. Bit 0 in `REG_47` überbrückt zwar alle Filter, damit aber auch den
+  Generator.
+- **Umschalten statt drehen:** Der Generator hält bei Wert 0 seine Phase, rechnet aber nur
+  26 MHz / 1024 = 25,4 kHz mal in der Sekunde. Wer ihn je Bit um 180° dreht, muss genau diese Schritte treffen, und
+  jeder Fehler bleibt stehen. Darum stehen beide Generatoren, 180° auseinander, und `REG_70` schaltet um, welcher zu
+  hören ist.
+- **Generatoren auf null:** Beide laufen ab `REG_30` los, auch solange `REG_70` sie abschaltet. Steht in `REG_71`
+  noch der letzte Ton von AFSK, stehen sie danach nicht 180° auseinander, und der erste Frame hat fast keinen Hub.
+  Darum werden `REG_71` und `REG_72` vor dem Start gelöscht. Geprüft mit den Messbefehlen: mit `71` = `1000` oder `2000`
+  vor `REG_30` kam keiner von 10 Frames an, mit gelöschten Registern nach 1200 Baud alle 34, darunter 12 erste. Dasselbe trifft
+  vermutlich den ersten Frame nach dem Einschalten, der früher zweimal fehlte.
+- **Flanken:** Der Generator übernimmt eine neue Verstärkung nur alle 39,4 µs, zu Zeitpunkten, die niemand kennt. Ein
+  harter Wechsel käme bis zu 0,38 Bit zu spät, jedes Mal anders. Darum läuft jeder Wechsel über drei
+  Zwischenwerte im Abstand von 13 µs: Der Chip greift dann etwa den Wert ab, der zu seinem Zeitpunkt passt.
+- **Verstärkung des Empfängers:** Sie steht bei 9600 fest auf dem höchsten Wert (`REG_7E` = `B03E`). Sonst regelt der
+  Chip nach dem Anfang eines Signals bis zu 25 ms lang nach, und jeder Schritt stört ein Bit.
+- **Entscheider:** Der erste in `demod.c` ist auf Aufnahmen vom Signal eines anderen UV-K5 V3 abgestimmt. Die
+  früheren hielten nach dem Rauschen oft an dessen Amplitude fest; Version 1.2 hat den Fehler noch. In den 2 Verlusten
+  bei 50 ms war je ein einziges Bit falsch, knapp neben der Schwelle: Bestimmte Bitmuster kamen dort immer schwach an.
+  Darum entscheidet jetzt ein eigener Filter (`OWN_DECIDE`), an 300 Aufnahmen angepasst und an 300 anderen geprüft; der Takt
+  behält seinen. Der Pegel wird ohne die Rückkopplung gemessen, sonst hält sie sich nach dem Rauschen selbst.
+  Nachgerechnet mit allen Aufnahmen und zugesetztem Rauschen:
+
+  | Rauschen (Schritte des Wandlers) | verloren vorher | jetzt |
+  |---|---|---|
+  | 0 | 2 von 599 | 0 von 599 |
+  | 5 | 13 von 1797 | 0 von 1797 |
+  | 8 | 35 von 1797 | 3 von 1797 |
+  | 14 | 326 von 1797 | 96 von 1797 |
+
+- **Akkumessung:** Sie hielt die Abtastung alle 2 s für 70 µs an, manchmal mitten im Frame. Jetzt liegt sie zwischen
+  zwei Abtastwerten.
+
+Aufgezeichnet und verstellt wurde das alles mit den [Messbefehlen](PROTOKOLL.md#messbefehle).
+
+Nicht gemessen sind der absolute Hub (die Skala von `9600 deviation` ist geschätzt), Bandbreite und
+Nebenaussendungen, der Betrieb mit anderen Gegenstationen und 2 m.
+
+## Messwerte mit 1200 Baud
+
+Gleicher Aufbau, AFSK 1200, 20 Bytes je Frame. Mit TXDELAY 10, 60, 80, 100, 150, 200 und 300 ms kamen je Richtung
+50 von 50 Frames an (10 ms ist tatsächlich 54). Mit abgeschalteter Frequenznachführung und 60 ms waren es 300 von 300,
+mit 250 Bytes 80 von 80.
+
+- **Frequenznachführung:** Bis Version 1.2 war die AFC des Funkchips eingeschaltet (`REG_73`, Bit 4 schaltet sie ab).
+  Ohne Signal läuft sie im Rauschen davon und kommt während eines Frames nicht zurück: Nach 2 s Pause ging der
+  erste Frame 12 von 12 Mal verloren, ohne AFC keiner von 12. Gemessen mit abgeschraubter Antenne am Empfänger. Jetzt läuft
+  sie nur noch beim Sprechfunk.
+- **Ablage ohne AFC:** Mit 25 kHz Bandbreite kommen alle Frames noch bei 4 kHz neben der Frequenz an. Mit
+  12,5 kHz auf beiden Seiten sind 2 kHz sicher, bei 3 kHz hängt es von der Richtung ab. Ein Empfänger auf 12,5 kHz und
+  ein Sender auf 25 kHz verlieren schon bei 2 kHz Ablage Frames.
+- **Filter:** Beide Töne kommen gleich laut an (Unterschied höchstens 0,4 dB), mit den Filtern für Sprache in
+  `REG_2B` auf beiden Seiten. An einem schwachen Signal war kein anderer Wert von `REG_43` besser als
+  `3028`; `7E2C` von FSK ist deutlich schlechter.
+- **Verstärkung des Empfängers:** Fest eingestellt bringt sie hier nichts, sie regelt weiter selbst.
+
 ## Kalibrierung sichern und zurückspielen
 
 Die Kalibrierung gibt es nur für dieses eine Gerät. Ab Version 1.1 liest und schreibt UV Studio sie auch,
@@ -89,7 +178,8 @@ Der Weg ist aus UV Studio und dem Aufbau des Flash abgeleitet und hier nicht an 
 ## Der erste Test am Gerät
 
 Am echten Gerät getestet sind Flashen über USB-C, Anzeige, USB und AFSK 1200 auf 2 m (Empfang und
-Senden). FSK 9600, Sprechfunk (mit CTCSS und Rufton) und das Setzen von 2 m aus Paxon liefen bisher nur
+Senden). Auf 70 cm gingen AFSK 1200 und FSK 9600 in beide Richtungen (Messwerte mit
+[9600](#messwerte-mit-9600-baud) und [1200 Baud](#messwerte-mit-1200-baud)). Sprechfunk (mit CTCSS und Rufton) und das Setzen von 2 m aus Paxon liefen bisher nur
 im Emulator. Reihenfolge, die am wenigsten riskiert:
 
 1. Anzeige, Tasten, Akkuspannung (mit einem Messgerät vergleichen).
@@ -98,7 +188,7 @@ im Emulator. Reihenfolge, die am wenigsten riskiert:
 4. Senden AFSK 1200 an einem Dummyload, `Power` auf `Minimum`; Frequenz, Hub (`AFSK level`) und Leistung
    messen.
 5. Sprechfunk FM am Dummyload: Hub von Sprache, Rufton und CTCSS (üblich 0,3–0,7 kHz), Klang im Lautsprecher.
-6. Senden FSK 9600: [Hinweise](BEDIENUNG.md#senden-mit-9600-baud-ist-ein-versuch).
+6. Senden FSK 9600: [Hinweise](BEDIENUNG.md#senden-mit-9600-baud).
 
 ## Speicher
 

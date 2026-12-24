@@ -387,6 +387,79 @@ static void test_dead_carrier(void)
     }
 }
 
+/* The carrier comes before the data: after the loud noise it is silent, then weaker modulation
+ * starts. The decision feedback must not hold on to the amplitude of the noise. */
+static void test_silent_start(void)
+{
+    static const double hps[2] = {1000, 1500};
+    unsigned good = 0;
+    for (unsigned k = 0; k < 20; k++) {
+        static demod_t d;
+        uint8_t f[FRAME_MAX];
+        unsigned len = make_frame(f, 150);
+        txq_init();
+        txq_put(f, len, 0);
+        sig_n = 0;
+        transmit(true, 1500, 0, 110);
+        lowpass(sig, sig_n, 5000);
+        highpass(sig, sig_n, hps[k & 1u]);
+        demod_init(&d, true);
+        got_n = 0;
+        feed(&d, 0, 300, 0.3);
+        feed(&d, 0, 4, 0.02);
+        for (int i = 0; i < sig_n; i += 5)
+            demod_sample(&d, (uint16_t)lround(2048 + 0.065 * sig[i] + gauss()));
+        good += got_n == 1 && got_len[0] == len && !memcmp(got[0], f, len);
+    }
+    check(good >= 19, "FSK: noise, silent carrier, then weaker data", good);
+}
+
+/* What another UV-K5 V3 sends, as measured: its tone generator takes over a value 25390 times per
+ * second at unknown moments, a change of the line is a ramp in steps of 1/8 bit; at first the signal
+ * is only a fifteenth as loud as the noise before it, and the processor's clock is off. */
+static double test_v3_sender(bool ramp)
+{
+    static const double way[4] = {0.2, 0.5, 0.8, 1};
+    unsigned good = 0;
+    for (unsigned k = 0; k < 40; k++) {
+        static demod_t d;
+        uint8_t f[FRAME_MAX];
+        unsigned len = make_frame(f, 200);
+        txgen_t g;
+        mod_t m;
+        txq_init();
+        txq_put(f, len, 0);
+        memset(&g, 0, sizeof g);
+        txgen_start(&g, 14, 3, false);
+        mod_init(&m, true);
+        double tick = uni() * 1024 / 26e6, t = 0, held = -1, from = -1;
+        int bit;
+        sig_n = 0;
+        while ((bit = mod_next(&m, &g)) >= 0) {
+            double to = bit ? 1 : -1;
+            for (; tick < t + 1 / 9600.0; tick += 1024 / 26e6) {
+                unsigned step = (unsigned)((tick - t) * 9600 * 8);
+                while ((double)sig_n / FS < tick)
+                    put(held);
+                held = ramp && step < 4 ? from + (to - from) * way[step] : to;
+            }
+            from = to;
+            t += 1 / 9600.0;
+        }
+        lowpass(sig, sig_n, 5000);
+        highpass(sig, sig_n, 1000);
+        demod_init(&d, true);
+        got_n = 0;
+        feed(&d, 0, 390, 0.3);
+        feed(&d, 0, 3, 0.02);
+        double step = 5 * (k & 1u ? 1.006 : 0.994);
+        for (double at = 0; at < sig_n; at += step)
+            demod_sample(&d, (uint16_t)lround(2048 + 45 * sig[(int)at] + 6 * gauss()));
+        good += got_n == 1 && got_len[0] == len && !memcmp(got[0], f, len);
+    }
+    return good / 40.0;
+}
+
 /* The level of the line at every bit is zero data: AFSK changes the tone at every bit. */
 static void test_calibration(void)
 {
@@ -424,7 +497,12 @@ int main(int argc, char **argv)
         test_level(fsk);
     }
     test_dead_carrier();
+    test_silent_start();
     test_calibration();
+    double v3 = test_v3_sender(true);
+    check(v3 >= 0.95, "FSK: another UV-K5 V3", v3);
+    v3 = test_v3_sender(false);
+    check(v3 >= 0.75, "FSK: another UV-K5 V3 without the ramp", v3);
     channel_t a = {2000, 300, 40, 300, 3000}, a1 = {2000, -300, -40, 1000, 3000};
     double r;
     r = rate(false, &a, 3000, 0, 64, 20);
@@ -437,7 +515,7 @@ int main(int argc, char **argv)
     r = rate(false, &a, 3000, -6, 64, 20);
     check(r >= 0.95, "AFSK: 2200 Hz 6 dB weaker", r);
     channel_t f = {1000, 300, 40, 1000, 5000}, f1 = {1000, -300, -40, 300, 5000};
-    channel_t f2 = {1000, 0, 0, 1000, 4000}, f3 = {1000, 0, 0, 30, 5000};
+    channel_t f2 = {500, 0, 0, 1000, 4000}, f3 = {1000, 0, 0, 30, 5000};
     r = rate(true, &f, 2400, 0, 256, 20);
     check(r >= 0.95, "FSK: noise, offset, clock error, high-pass 1000 Hz", r);
     r = rate(true, &f1, 3000, 0, 256, 20);

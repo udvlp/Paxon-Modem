@@ -1,7 +1,8 @@
 # Werkzeuge: was installiert wurde und wie man es wiederholt
 
-Stand: 21.12.2026, Windows 11 Pro (10.0.26300, x64). Alle drei Pakete kamen mit winget v1.30.320
-aus der Quelle `winget`; winget prüft dabei die SHA256-Summe des Downloads gegen das Manifest.
+Stand: 21.12.2026, Windows 11 Pro (10.0.26300, x64). Die drei Pakete zum Bauen kamen mit winget
+v1.30.320 aus der Quelle `winget`; winget prüft dabei die SHA256-Summe des Downloads gegen das Manifest.
+Später dazugekommen: [Werkzeuge für den ADALM-Pluto](#für-messungen-mit-dem-adalm-pluto).
 
 ## Installiert
 
@@ -75,6 +76,67 @@ winget uninstall --id Ninja-build.Ninja
 
 ```powershell
 winget uninstall --id Arm.GnuArmEmbeddedToolchain
+```
+
+## Für Messungen mit dem ADALM-Pluto
+
+Installiert am 24.12.2026, um das gesendete Signal zu untersuchen. Zum Bauen und für `test.ps1` nicht nötig.
+
+| Paket | Version | wofür | Ziel |
+|---|---|---|---|
+| PlutoSDR-M2k-USB-Win-Drivers | 0.9 | USB-Treiber (Netzwerk, seriell, USB, DFU) | `C:\Program Files\Analog Devices\PlutoSDR-M2K\`, dazu der Treiberspeicher von Windows |
+| libiio | 0.26 | Zugriff auf den Pluto, `iio_info`, `iio_attr`, `iio_readdev` | `C:\Windows\System32\`; `iio.h` und `libiio.lib` unter `C:\Program Files (x86)\Microsoft Visual Studio 12.0\VC\`, `libiio-sharp.dll` unter `C:\Program Files\Common Files\libiio\` |
+| `pylibiio` | 0.25 | Python-Anbindung an libiio | `site-packages` von Python 3.14 |
+| `pyadi-iio` | 0.0.21 | Python-Klasse `adi.Pluto` | `site-packages` von Python 3.14 |
+
+libiio 1.0.0 gibt es schon, es bricht aber mit der Schnittstelle von 0.x. Darum bleiben libiio und
+`pylibiio` hier zusammen auf 0.x; `pylibiio` ohne Versionsangabe würde 1.0 holen.
+
+### Quellen und Prüfsummen
+
+Beide Installer sind von „Analog Devices International UC“ signiert. Für sie nennt GitHub keine Prüfsummen; die
+Werte hier sind an den heruntergeladenen Dateien berechnet.
+
+| Paket | Download | SHA256 |
+|---|---|---|
+| USB-Treiber | https://github.com/analogdevicesinc/plutosdr-m2k-drivers-win/releases/download/v0.9/PlutoSDR-M2k-USB-Drivers.exe | `c53dac79be6af8e268b2b5460856d46501f3a61c7b820cbfc3fe24288960550d` |
+| libiio | https://github.com/analogdevicesinc/libiio/releases/download/v0.26/libiio-0.26.ga0eca0d2-setup.exe | `9f2341f2240b952ba675bc0db89e8a75c7f07719b763938f7e74eb4161b3e5ff` |
+
+### Befehle
+
+Im Ordner mit den beiden Installern; Windows fragt jeweils nach Administratorrechten.
+
+```powershell
+Start-Process .\PlutoSDR-M2k-USB-Drivers.exe -ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART' -Verb RunAs -Wait
+```
+
+```powershell
+Start-Process .\libiio-0.26.ga0eca0d2-setup.exe -ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART' -Verb RunAs -Wait
+```
+
+```powershell
+python -m pip install 'pylibiio==0.25' 'pyadi-iio==0.0.21'
+```
+
+### Prüfen
+
+```powershell
+iio_info -S
+```
+
+Zeigt den angeschlossenen Pluto mit seiner Adresse (`usb:…`), ohne ihn `No IIO context found.`
+
+```powershell
+python -c 'import iio, adi; print(iio.version, iio.scan_contexts())'
+```
+
+### Entfernen
+
+Treiber und libiio über die Windows-Einstellungen unter „Installierte Apps“ (`PlutoSDR-M2k-USB-Win-Drivers`,
+`Libiio`), die Python-Pakete mit:
+
+```powershell
+python -m pip uninstall pyadi-iio pylibiio
 ```
 
 ## War schon da, nur für die Tests nötig

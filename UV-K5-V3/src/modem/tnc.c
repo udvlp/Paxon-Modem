@@ -207,6 +207,15 @@ static void command(const uint8_t *c, unsigned n)
         send_frame(LEAD_COMMAND, text, sizeof text - 1u, false);
         break;
     }
+#ifdef MEASUREMENTS
+    case 0x70: case 0x71: case 0x72: case 0x73: case 0x74: case 0x75: {
+        static uint8_t a[TEST_ANSWER];
+        unsigned k = port_test(c, n, a);
+        if (k)
+            send_frame(LEAD_COMMAND, a, k, false);
+        break;
+    }
+#endif
     default:
         break;
     }

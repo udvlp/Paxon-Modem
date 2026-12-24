@@ -31,6 +31,8 @@ typedef struct {
     uint8_t run; /* bits since the last change */
     uint32_t descr;
     int32_t droop, amp;
+    int32_t drift; /* of the clock, 1/256 */
+    bool prev;     /* the bit before `level` */
 } slicer_t;
 
 typedef struct {
@@ -47,7 +49,9 @@ typedef struct {
     int32_t level_m, level_s;    /* of the tone while it is sent, 1/16 */
     int32_t pm, ps;              /* peaks, for the display */
     /* FSK */
-    int32_t x[5];
+    int32_t x[16]; /* the last 8 from x[x_i] on, the newest first; twice, to read on without a wrap */
+    uint8_t x_i;
+    int32_t own, own_dc, own_slow; /* the first slicer: its filter, the mean * 16, the slow part */
     int32_t peak;
     /* the same frame from another slicer */
     uint16_t dup_len, dup_crc;

@@ -28,6 +28,8 @@ bool radio_idle(void);
 void radio_skip(void);
 int radio_rssi(void);         /* dBm */
 unsigned radio_battery(void); /* 10 mV */
+/* The memory of the transmit queue is wanted for something else. */
+void radio_capture_stop(void);
 /* Why the transmitter is locked, NULL: it is not. */
 const char *radio_tx_lock(void);
 

@@ -32,7 +32,7 @@ static uint8_t prio[32], tick_prio;
 static uint32_t regs_a[0x24000 / 4], regs_g[0x1800 / 4];
 static uint32_t st_ctrl, st_load;
 static uint64_t st_base;
-static uint64_t tim_next;
+static uint64_t tim_next, tim_last;
 static bool tim_on;
 static uint64_t next_event;
 static char err[256];
@@ -148,8 +148,12 @@ static void air_filters(void)
 static demod_t mon;
 static uint8_t mon_buf[1 << 16];
 static uint32_t mon_n;
-static uint64_t mon_t;
-static double mon_phase;
+static double mon_t;
+/* The tone generators: a phase of 20 bits, 26 MHz / 256 times a second. They start with REG_30 and
+ * turn from then on by REG_71 and REG_72, also while REG_70 has them off (measured). */
+static uint32_t nco_phase, nco_phase2, nco_start;
+static double nco_next, nco_out; /* the chip works it out 26 MHz / 1024 times a second (measured) */
+static double clock_off; /* by so much the processor is faster than it should be */
 static bool mon_running;
 static uint32_t tx_ms_total;
 
@@ -175,18 +179,29 @@ static uint64_t scl_edge;
 static uint32_t min_scl = 1000000;
 static int rssi_idle, rssi_signal;
 
-static uint32_t bk_freq(void) { return ((uint32_t)bk[0x39] << 16) | bk[0x38]; }
+/* The chip takes a frequency over when REG_30 switches it on, not before: a real one that was told new
+ * frequencies while it transmitted sent a carrier without modulation. */
+static uint32_t bk_latched;
+static uint32_t bk_freq(void) { return bk_latched; }
 static bool bk_keyed(void) { return (bk[0x33] & 0x20) && (bk[0x36] >> 8) && (bk[0x30] & 0x02); }
 static bool bk_receiving(void) { return bk[0x30] == 0xBFF1 && (bk[0x33] & 0x40); }
 
-static uint32_t pll_f0;
+static void nco_run(double until);
 
 static void bk_put(uint32_t reg, uint16_t v)
 {
-    /* unmuted: tones, not the PLL */
+    /* unmuted: AFSK, or with the filters off FSK 9600 */
     if (reg == 0x50 && mon_running && (bk[0x50] & 0x8000) && !(v & 0x8000))
-        demod_init(&mon, false);
+        /* without one of the bits 3 to 5 a low-pass at 3 kHz stays */
+        demod_init(&mon, (bk[0x2B] & 7) == 7 && (bk[0x2B] & 0x38));
+    if (reg >= 0x70 && reg <= 0x72 && bk[0x30])
+        nco_run((double)cyc);
     bk[reg] = v;
+    if (reg == 0x30 && v) {
+        bk_latched = ((uint32_t)bk[0x39] << 16) | bk[0x38];
+        nco_phase = nco_phase2 = nco_start;
+        nco_next = (double)cyc;
+    }
     bk_writes++;
     if (reg == 0x36 || reg == 0x33 || reg == 0x38 || reg == 0x39 || reg == 0x30) {
         if (bk_keyed()) {
@@ -199,8 +214,8 @@ static void bk_put(uint32_t reg, uint16_t v)
                 max_bias = bk[0x36] >> 8;
             if (!mon_running) {
                 mon_running = true;
-                mon_t = cyc;
-                pll_f0 = f;
+                nco_run((double)cyc);
+                mon_t = (double)cyc;
                 demod_init(&mon, bk[0x50] >> 15);
             }
         } else {
@@ -218,22 +233,35 @@ static uint16_t bk_get(uint32_t reg)
     return bk[reg];
 }
 
+static void nco_run(double until)
+{
+    while (nco_next <= until) {
+        nco_out = 0;
+        nco_phase = (nco_phase + 4u * bk[0x71]) & 0xFFFFF;
+        nco_phase2 = (nco_phase2 + 4u * bk[0x72]) & 0xFFFFF;
+        if (bk[0x70] & 0x8000)
+            nco_out += ((bk[0x70] >> 8) & 127) * 3 * sin(2 * PI * nco_phase / 0x100000);
+        if (bk[0x70] & 0x80)
+            nco_out += (bk[0x70] & 127) * 3 * sin(2 * PI * nco_phase2 / 0x100000);
+        nco_next += HZ / (26e6 / 1024) * (1 + clock_off);
+    }
+}
+
 /* The other station's receiver, up to now. */
 static void monitor(void)
 {
     if (!mon_running)
         return;
-    while (mon_t + HZ / SAMPLE_RATE <= cyc) {
-        mon_t += HZ / SAMPLE_RATE;
+    double step = HZ / SAMPLE_RATE * (1 + clock_off);
+    while (mon_t + step <= (double)cyc) {
+        mon_t += step;
+        nco_run(mon_t);
         double v = 0;
-        if (bk[0x50] & 0x8000) { /* no tones: the PLL */
-            v = ((double)bk_freq() - pll_f0) * 10 * 0.065;
-        } else if (bk[0x70] & 0x8000) {
-            mon_phase += bk[0x71] / 10.32444 / SAMPLE_RATE;
-            v = ((bk[0x70] >> 8) & 127) * 3 * sin(2 * PI * mon_phase);
-        }
+        if (!(bk[0x50] & 0x8000))
+            v = nco_out;
         demod_sample(&mon, (uint16_t)(2048 + v));
     }
+    nco_run((double)cyc);
 }
 
 /* ------------------------------------------------------------------ display ---- */
@@ -379,7 +407,7 @@ static void usb_irq(void)
         pending |= 1u << 31;
 }
 
-static uint8_t usb_read(uint32_t a)
+static uint32_t usb_read(uint32_t a)
 {
     uint8_t v = 0;
     switch (a) {
@@ -389,6 +417,7 @@ static uint8_t usb_read(uint32_t a)
     case 0x08: v = u.e_usb; break;
     case 0x09: v = u.e_out; break;
     case 0x0A: v = u.e_in; break;
+    case 0x0C: return (uint32_t)((double)cyc / (HZ / 1000 * (1 + clock_off))) & 0x7FF; /* of 1 ms */
     case 0x0E: v = u.index; break;
     case 0x10: v = u.ep0_csr; break;
     case 0x11: v = u.ep0_n; break;
@@ -563,8 +592,14 @@ static void usb_host(void)
 #define USBR 0x40005C00u
 
 static uint8_t spi_in[2], spi_have[2];
+static uint64_t spi_at[2]; /* then the byte is through; interrupts go on meanwhile */
 static double battery_v;
 static uint32_t air_only; /* the other station sends on this frequency (10 Hz), 0: on any */
+
+/* a conversion takes 54 cycles of 12 MHz */
+static bool adc_new;
+static uint64_t adc_at;
+static uint32_t adc_v;
 
 static uint32_t adc_value(void)
 {
@@ -584,7 +619,9 @@ static void tim_update(void)
 {
     bool on = A(TIM3) & 1;
     if (on && !tim_on)
-        tim_next = cyc + (uint64_t)(A(TIM3 + 0x28) + 1) * (A(TIM3 + 0x2C) + 1);
+        tim_last = cyc;
+    /* no preload: a new period counts at once */
+    tim_next = tim_last + (uint64_t)(A(TIM3 + 0x28) + 1) * (A(TIM3 + 0x2C) + 1);
     tim_on = on;
     if (tim_on)
         event_at(tim_next);
@@ -592,6 +629,8 @@ static void tim_update(void)
 
 static uint32_t io_read(uint32_t a, unsigned size)
 {
+    if (a == TIM3 + 0x24 && tim_on)
+        return (uint32_t)((cyc - tim_last) / (A(TIM3 + 0x28) + 1));
     if (a >= 0x50000000u && a < 0x50001800u) {
         uint32_t port = (a >> 10) & 7;
         if ((a & 0x3FC) == 0x10)
@@ -621,14 +660,18 @@ static uint32_t io_read(uint32_t a, unsigned size)
     }
     if (a >= USBR && a < USBR + 0x40) {
         uint32_t v = usb_read(a - USBR);
-        return v; /* OUT_COUNT is the only one with 16 bits: below 256 */
+        return v; /* 16 bits have only OUT_COUNT, always below 256, and the number of the frame */
     }
     switch (a & ~3u) {
-    case ADC1: return 2; /* EOC */
+    case ADC1: return adc_new && cyc >= adc_at ? 2 : 0; /* EOC */
     case ADC1 + 0x08: return A(ADC1 + 0x08) & ~4u;
-    case ADC1 + 0x50: return adc_value();
-    case SPI1 + 0x08: return 2u | spi_have[0];
-    case SPI2 + 0x08: return 2u | spi_have[1];
+    case ADC1 + 0x50:
+        if (adc_new && cyc < adc_at)
+            fail("ADC: read during a conversion");
+        adc_new = false;
+        return adc_v;
+    case SPI1 + 0x08: return 2u | (spi_have[0] && cyc >= spi_at[0]);
+    case SPI2 + 0x08: return 2u | (spi_have[1] && cyc >= spi_at[1]);
     case SPI1 + 0x0C: spi_have[0] = 0; return spi_in[0];
     case SPI2 + 0x0C: spi_have[1] = 0; return spi_in[1];
     default: break;
@@ -706,6 +749,7 @@ static void io_write(uint32_t a, uint32_t v, unsigned size)
     if (a == SPI1 + 0x0C) {
         lcd_byte((uint8_t)v);
         spi_have[0] = 1;
+        spi_at[0] = cyc + 8 * 64;
         return;
     }
     if (a == SPI2 + 0x0C) {
@@ -713,11 +757,19 @@ static void io_write(uint32_t a, uint32_t v, unsigned size)
             fail("flash: byte without select");
         spi_in[1] = nor_xfer((uint8_t)v);
         spi_have[1] = 1;
+        spi_at[1] = cyc + 8 * 4;
         return;
     }
     if (size != 4)
         fail("%u bytes to register %08x", size, a);
     A(a) = v;
+    if (a == ADC1 + 0x08 && (v & 0x400000u)) {
+        if (adc_new && cyc < adc_at)
+            fail("ADC: started during a conversion");
+        adc_v = adc_value();
+        adc_new = true;
+        adc_at = cyc + 54 * 4;
+    }
     if ((a & ~0x3FFu) == TIM3) {
         if (a == TIM3 + 0x10)
             pending &= ~(1u << 16);
@@ -729,15 +781,6 @@ static void io_write(uint32_t a, uint32_t v, unsigned size)
         fed = true;
         last_feed = cyc;
     }
-}
-
-/* The time a byte takes on the SPI: only when its answer is awaited. */
-static void spi_wait(uint32_t a)
-{
-    if (a == SPI1 + 0x0C)
-        cyc += 8 * 64;
-    else if (a == SPI2 + 0x0C)
-        cyc += 8 * 4;
 }
 
 /* ---------------------------------------------------------------- processor ---- */
@@ -779,7 +822,6 @@ static void store(uint32_t a, uint32_t v, unsigned size)
     }
     cyc += a >= 0x50000000u && a < 0x50001800u ? 1 : 2;
     io_write(a, v, size);
-    spi_wait(a);
 }
 
 static void set_sp(uint32_t v)
@@ -886,6 +928,7 @@ static void events(void)
     }
     if (tim_on) {
         if (cyc >= tim_next) {
+            tim_last = tim_next;
             tim_next += (uint64_t)(A(TIM3 + 0x28) + 1) * (A(TIM3 + 0x2C) + 1);
             A(TIM3 + 0x10) |= 1;
             if (A(TIM3 + 0x0C) & 1) {
@@ -1175,7 +1218,7 @@ static void cpu_reset(void)
     memset(prio, 0, sizeof prio);
     next_event = 0;
     pending = enabled = 0;
-    tick_pending = tim_on = false;
+    tick_pending = tim_on = adc_new = false;
     st_ctrl = st_load = 0;
     primask = ipsr = 0;
     n_f = z_f = c_f = v_f = 0;
@@ -1213,6 +1256,8 @@ void emu_init(const uint8_t *image, uint32_t len, int nor_flash, int dtr)
         nor[0x10147] = 0x07;
     }
     memset(bk, 0, sizeof bk);
+    bk[0x71] = 0x1000; /* what a real one has there is unknown: not zero */
+    bk[0x72] = 0x2A00;
     memset(lcd, 0xAA, sizeof lcd);
     memset(&air_gen, 0, sizeof air_gen);
     memset(&mon, 0, sizeof mon);
@@ -1229,6 +1274,9 @@ void emu_init(const uint8_t *image, uint32_t len, int nor_flash, int dtr)
     rssi_signal = -90;
     battery_v = 7.9;
     air_only = 0;
+    clock_off = 0;
+    spi_at[0] = spi_at[1] = 0;
+    nco_phase = nco_phase2 = nco_start = 0;
     err[0] = 0;
     cyc = 0;
     max_round = max_tim_isr = max_bias = 0;
@@ -1297,6 +1345,12 @@ void emu_bus_silent(int resume)
     usb_irq();
 }
 void emu_air_only(uint32_t f) { air_only = f; }
+/* The processor is faster by this share; the phase (20 bits) at which the tone generator starts. */
+void emu_clock(double off, uint32_t phase)
+{
+    clock_off = off;
+    nco_start = phase;
+}
 
 const char *emu_error(void) { return err; }
 int emu_usb_ready(void) { return u.ready; }

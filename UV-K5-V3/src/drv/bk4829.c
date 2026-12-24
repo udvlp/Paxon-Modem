@@ -59,25 +59,25 @@ void bk_write(uint8_t reg, uint16_t value)
     SDA_HIGH();
 }
 
+/* 11 us: the ramp of FSK 9600 writes every 13 us. The clock is about 170 ns high and low. */
+#define NOP4() __asm__ volatile("nop\n nop\n nop\n nop\n")
 void bk_write_fast(uint8_t reg, uint16_t value)
 {
     uint32_t v = ((uint32_t)reg << 16) | value;
     SCL_LOW();
-    NOP10();
+    NOP4();
     CS_LOW();
-    for (uint32_t m = 1u << 23; m; m >>= 1) {
-        if (v & m)
-            SDA_HIGH();
-        else
-            SDA_LOW();
-        NOP10();
-        SCL_HIGH();
-        NOP10();
-        SCL_LOW();
+#pragma GCC unroll 24
+    for (unsigned i = 0; i < 24u; i++) {
+        /* clock and data low; setting a bit wins over clearing it */
+        GPIOB->BSRR = (1u << 25) | (1u << 24) | ((v >> (23u - i) & 1u) << 9);
+        NOP4();
+        SCL_HIGH(); /* working out the next bit takes long enough */
     }
-    NOP10();
+    SCL_LOW();
+    NOP4();
     CS_HIGH();
-    NOP10();
+    NOP4();
     SCL_HIGH();
     SDA_HIGH();
 }

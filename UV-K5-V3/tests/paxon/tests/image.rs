@@ -67,6 +67,21 @@ fn receives_afsk() {
     assert!(s.stat(0) < 10_000);
 }
 
+/// The battery gets measured every 2 s, also during a signal: no sample may be missing for it.
+#[test]
+fn measures_the_battery_during_a_signal() {
+    let mut s = start(on(438_300_000, Mode::Fsk), Nor::Factory);
+    s.air_mode(true, 300.0);
+    let f = frames(40, 200);
+    for part in f.chunks(8) {
+        for f in part {
+            s.air_send(f);
+        }
+        s.run(2400);
+    }
+    same(&s.received, &f);
+}
+
 #[test]
 fn receives_fsk() {
     let mut s = start(on(438_300_000, Mode::Fsk), Nor::Factory);
@@ -101,58 +116,96 @@ fn sends_afsk() {
     report(&s, "send AFSK");
 }
 
-/// 0 MODE ... 9 FSK transmitter: the menu, `n` steps on.
-fn fsk_tx(s: &mut Setup<Pr430>, n: usize) {
+/// 0 MODE ... 9 FSK transmitter: the menu, one step on.
+fn fsk_tx(s: &mut Setup<Pr430>) {
     s.keys(&[Key::Menu]);
     s.keys(&[Key::Down; 9]);
     s.keys(&[Key::Menu]);
-    s.keys(&vec![Key::Up; n]);
+    s.keys(&[Key::Up]);
     s.run(300);
     s.screen("menu");
     s.keys(&[Key::Exit, Key::Exit]);
 }
 
-fn sends_fsk(way: usize) {
-    let mut s = start(on(438_300_000, Mode::Fsk), Nor::Factory);
-    s.send(&[frame(b"locked")]);
-    s.run(500);
-    assert_eq!(s.paxon.pending(), (0, 0));
-    assert!(s.heard().is_empty());
-    s.screen("locked");
-    fsk_tx(&mut s, way);
-    s.stat_reset();
-    let f = frames(7, 250);
-    s.send(&f);
-    s.run(4000);
-    same(&s.heard(), &f);
-    assert_eq!(s.paxon.pending(), (0, 0));
-    report(&s, "send FSK");
-    let bit = 48_000_000 / if way == 1 { 19_200 } else { 9_600 };
-    assert!(s.stat(1) < bit, "{} of {bit} cycles", s.stat(1));
-}
-
+/// Off by default. 437.125 MHz: there the high half of the frequency changes within the deviation,
+/// which used to matter.
 #[test]
-fn sends_fsk_pll1() {
-    sends_fsk(1);
-}
-
-#[test]
-fn sends_fsk_pll2() {
-    sends_fsk(2);
-}
-
-/// 437.125 MHz: the two frequencies lie on both sides of a step of the upper PLL register.
-#[test]
-fn refuses_fsk_across_a_pll_step() {
-    let mut s = start(on(437_125_000, Mode::Fsk), Nor::Factory);
-    fsk_tx(&mut s, 2);
-    s.send(&frames(2, 50));
-    for _ in 0..100 {
-        s.run(10);
+fn sends_fsk() {
+    for hz in [438_300_000, 437_125_000, 144_837_500] {
+        let mut s = start(on(hz, Mode::Fsk), Nor::Factory);
+        s.send(&[frame(b"locked")]);
+        s.run(500);
+        assert_eq!(s.paxon.pending(), (0, 0));
+        assert!(s.heard().is_empty());
+        s.screen("locked");
+        fsk_tx(&mut s);
+        s.stat_reset();
+        let f = frames(7, 250);
+        s.send(&f);
+        s.run(4000);
         assert!(!s.keyed());
+        same(&s.heard(), &f);
+        assert_eq!(s.paxon.pending(), (0, 0));
+        assert_eq!(s.bk(0x70), 0);
+        report(&s, "send FSK");
+        assert!(s.stat(1) < 4700, "{} of 5000 cycles", s.stat(1));
+        // and off again: the menu remembers its line
+        s.keys(&[Key::Menu, Key::Menu, Key::Up, Key::Exit, Key::Exit]);
+        s.send(&[frame(b"locked")]);
+        s.run(500);
+        assert!(s.heard().is_empty());
     }
-    s.screen("locked-pll");
-    assert_eq!(s.paxon.pending(), (0, 0));
+}
+
+/// The time from switching the transmitter on to the frame. Shorter than the start of the transmitter
+/// and a few flags (FSK 38 ms, AFSK 54 ms) it does not get.
+#[test]
+fn keeps_txdelay() {
+    for (mode, least) in [(Mode::Fsk, 38), (Mode::Afsk, 54)] {
+        let mut took = Vec::new();
+        for delay in [0, 6, 12, 25, 60] {
+            let params = TncParams { tx_delay: delay, ..params() };
+            let paxon = Pr430::new(&params, on(438_300_000, mode)).with_seed(1);
+            let mut s = Setup::image(paxon, Nor::Factory, true);
+            s.run(3000);
+            if mode == Mode::Fsk {
+                fsk_tx(&mut s);
+            }
+            let f = frames(1, 50);
+            s.send(&f);
+            let (mut wait, mut ms) = (0, 0);
+            while s.bk(0x30) != 0xC3FA {
+                s.run(1);
+                wait += 1;
+                assert!(wait < 1000);
+            }
+            while s.bk(0x30) == 0xC3FA {
+                s.run(1);
+                ms += 1;
+                assert!(ms < 2000);
+            }
+            same(&s.heard(), &f);
+            took.push(ms - (i32::from(delay) * 10).max(least));
+        }
+        println!("{mode:?}: the rest takes {took:?} ms");
+        let (low, high) = (took.iter().min().unwrap(), took.iter().max().unwrap());
+        assert!(high - low <= 3, "{took:?}");
+    }
+}
+
+/// The clock of the processor is not a crystal: the bits come from the clock of the USB.
+#[test]
+fn sends_fsk_with_any_clock() {
+    for off in [-0.009, 0.007] {
+        let mut s = start(on(438_300_000, Mode::Fsk), Nor::Factory);
+        s.clock(off, 0);
+        fsk_tx(&mut s);
+        s.run(5000);
+        let f = frames(7, 250);
+        s.send(&f);
+        s.run(4000);
+        same(&s.heard(), &f);
+    }
 }
 
 /// The power amplifier gets 10 ms before the first bit.
@@ -195,6 +248,18 @@ fn fm_measures_the_battery_during_a_signal() {
 fn no_noise_gate() {
     let s = start(on(438_300_000, Mode::Afsk), Nor::Factory);
     assert_eq!(s.bk(0x28) & 0x100, 0);
+}
+
+/// AFC is for speech: with data it runs away on the noise and loses the first frame after a pause.
+/// The emulator has no AFC, so this looks at the switch only (REG_73, bit 4 turns it off).
+#[test]
+fn no_afc_with_data() {
+    for (hz, mode, off) in
+        [(438_300_000, Mode::Afsk, true), (438_300_000, Mode::Fsk, true), (145_500_000, Mode::Fm, false)]
+    {
+        let s = start(on(hz, mode), Nor::Factory);
+        assert_eq!(s.bk(0x73) & 0x10 != 0, off, "{hz}");
+    }
 }
 
 /// Traffic in both directions: nothing gets lost, nothing gets stuck.
@@ -761,7 +826,7 @@ fn calibration_can_be_backed_up() {
     s.stat_reset();
     let (number, rest) = tool_answer(&after_6pack(s.tool(0x0514, &[1, 2, 3, 4], 100)));
     assert_eq!((number, rest.len()), (0x0515, 36));
-    assert_eq!(&rest[..16], b"UV-K5-V3 1.2\0\0\0\0");
+    assert_eq!(&rest[..16], b"UV-K5-V3 1.3\0\0\0\0");
     for (step, wait) in [(16u8, 20), (128, 60)] {
         for from in [(0x1E00u32, 0x2000u32, 0x10000u32), (0xB000, 0xB200, 0x10000)] {
             for at in (from.0..from.1).step_by(step as usize) {

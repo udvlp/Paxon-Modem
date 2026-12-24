@@ -63,7 +63,7 @@ LED grün: Signal. LED rot: Sender an.
 | CTCSS (FM) | Off, 67.0–254.1 Hz | Unterton beim Senden, 50 Töne |
 | AFSK level | 10–127 | Hub beim Senden, 66 ab Werk |
 | AFSK twist | −6 bis +6 dB | 2200 Hz gegenüber 1200 Hz |
-| 9600 TX (test) | Off, PLL 1, PLL 2 | siehe unten |
+| 9600 TX | Off, On | Senden mit 9600, ab Werk aus, [siehe unten](#senden-mit-9600-baud) |
 | 9600 deviation | 1.0–4.0 kHz | Hub mit 9600, 2.4 ab Werk |
 | Light | Off, 10 s, On | Beleuchtung |
 
@@ -95,27 +95,23 @@ Wird das Gerät genau dabei ausgeschaltet, gelten die vorigen Einstellungen.
 | `CALIBR.` | keine brauchbare Werkskalibrierung der Leistung im Gerät |
 | `LOW BATT.`, `VOLTAGE` | unter 6,3 V, über 8,9 V |
 | `9600` | Senden mit 9600 ist ausgeschaltet (Voreinstellung) |
-| `9600 FREQ` | Senden mit 9600 geht auf dieser Frequenz nicht, siehe unten |
 
 Daten senden höchstens 30 s am Stück, dann folgt 1 s Pause. Beginnt in ihr jemand anderes, geht es
 erst nach ihm weiter.
 
-## Senden mit 9600 Baud ist ein Versuch
+## Senden mit 9600 Baud
 
-Moduliert wird der Funkchip sonst über den Mikrofoneingang. So sendet auch
-[quansheng-packet](https://github.com/M0LTE/quansheng-packet) 9600 (älterer UV-K5): Ein Soundmodem auf dem
-PC erzeugt das Signal, ein Kabel führt es als Audio zu, im Chip sind alle Filter überbrückt. Hier
-kommen nur Daten über USB an, und eine Leitung vom Prozessor zum Mikrofoneingang ist beim V3 nicht
-bekannt. Die Firmware verstellt deshalb je Bit die Frequenz des Synthesizers. Ob das am BK4829 ein
-brauchbares Signal ergibt, **ist nicht erprobt**; darum ist es ab Werk aus. Zum Prüfen: Dummyload, kleinste Leistung, ein zweiter Empfänger mit
-Spektrumsanzeige.
+`9600 TX` auf `On` stellen. Die beiden Tongeneratoren des Funkchips stehen dann still, 180° auseinander, und jeder
+Wechsel der Leitung schaltet um, welcher zu hören ist. Frames zwischen zwei UV-K5 V3 kommen damit in beide Richtungen an
+([Messwerte](BAUEN.md#messwerte-mit-9600-baud)).
 
-- **PLL 1** geht beim Wechsel erst auf die Mitte, dann aufs Ziel: schmaleres Signal.
-- **PLL 2** springt direkt.
+Ab Werk ist es aus, weil Hub, Bandbreite und Nebenaussendungen noch niemand gemessen hat. Die Skala von
+`9600 deviation` ist geschätzt.
 
-Die Frequenz steht im Funkchip in zwei Registern. Wo der Hub eine Grenze des oberen überschreitet, ginge
-jeder Wechsel über eine Frequenz, die 655 kHz daneben liegt. Dort ist das Senden mit 9600 gesperrt: auf
-431,225, 432,5375, 433,850, 435,8125, 437,125 und 438,4375 MHz, ab 3 kHz Hub auch auf 144,8375 und
-145,4875 MHz. Es zählt die Sendefrequenz, also mit Ablage. Empfang und AFSK sind nicht betroffen.
+**TXDELAY:** Zwischen zwei UV-K5 V3 mit Version 1.3 genügen 60 ms, bei 9600 wie bei 1200 Baud. Andere Gegenstationen
+können mehr brauchen. Kürzer als 38 ms (1200 Baud: 54 ms) wird es nie: So lange brauchen Sender und erste Flags.
+
+Bis Version 1.2 gab es hier `PLL 1` und `PLL 2`. Beide konnten nur einen Träger senden, denn der Funkchip übernimmt eine
+neue Frequenz erst, wenn der Sendezweig neu gestartet wird. War einer davon gewählt, steht `9600 TX` jetzt auf `On`.
 
 Erst auf Sendung gehen, wenn Bandbreite und Nebenaussendungen in Ordnung sind.

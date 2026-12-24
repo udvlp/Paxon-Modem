@@ -55,6 +55,7 @@ add_executable(${NAME}
 target_include_directories(${NAME} PRIVATE src/modem src/drv src/app)
 target_compile_options(${NAME} PRIVATE -Wall -Wextra -Wshadow -Wstack-usage=512 -fno-common)
 target_link_libraries(${NAME} PRIVATE vendor)
+target_compile_definitions(${NAME} PRIVATE MEASUREMENTS)
 
 # What runs with every sample or bit
 set_source_files_properties(src/modem/hdlc.c src/app/radio.c src/drv/bk4829.c

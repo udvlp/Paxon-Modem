@@ -20,7 +20,7 @@ DP32G030, Funkchip BK4819): **Paxon NT** steuert es wie einen PR430. Die Daten g
 | AFSK 1200 Empfang | ja, mit dem FSK-Empfänger im Funkchip | ja, eigener Demodulator |
 | FX.25 (Fehlerkorrektur) | Empfang | nein |
 | AFSK 1200 Senden | ja | ja |
-| FSK 9600 | nein | Empfang ja, Senden Versuch |
+| FSK 9600 | nein | ja |
 | FM | ja; dazu ungefiltertes Audio für ein Soundmodem am PC | ja |
 
 **Warum kein FSK 9600:** Beim V1 führt keine Leitung das Empfangsaudio zum Prozessor. Er sieht nur, was

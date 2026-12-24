@@ -4,7 +4,9 @@
  *
  * Receiving: TIM3 samples the audio at PA4 with 38.4 kHz into a ring, the main loop
  * demodulates. Sending: TIM3 runs with the bits; AFSK switches the tone generator of the
- * BK4829, FSK 9600 moves its PLL (experimental).
+ * BK4829. FSK 9600 lets its two tone generators stand still, half a turn apart, and switches which
+ * of them is heard: two levels. The chip takes over new frequencies only when it is switched on, so
+ * its PLL cannot be moved with the bits.
  *
  * Register values and the order of the steps come from App/radio.c, App/driver/bk4829.c and the
  * apps aisrx and kisstnc of https://github.com/armel/uv-k1-k5v3-firmware-custom, Copyright 2023
@@ -24,6 +26,7 @@
 #include "py32f071_ll_bus.h"
 #include "settings.h"
 #include "tnc.h"
+#include "usb.h"
 
 #define RING 512u /* power of two: 13 ms */
 
@@ -32,6 +35,7 @@
 #define FM_LIMIT_MS  180000u
 #define CALIBRATE_MS 15000u
 #define PTT_MS       10u /* the key bounces */
+#define CLOCK_MS     1500u
 
 #define VHF_UHF 280000000u
 
@@ -46,15 +50,25 @@ static volatile uint32_t ring_w;
 static uint32_t ring_r;
 
 /* ---- the bit interrupt while sending ---- */
-enum { ISR_SAMPLE, ISR_AFSK, ISR_PLL1, ISR_PLL2 };
+enum { ISR_SAMPLE, ISR_AFSK, ISR_FSK };
 static volatile uint8_t isr;
 static volatile bool tx_done;
 static int tx_next; /* the line for the next bit, -1: the end */
 static int tx_line; /* the line now */
-static bool tx_half, tx_change;
 static uint16_t tone_reg[2], gain_reg[2];
-static uint32_t pll[3]; /* low, high, centre; 10 Hz */
-static uint16_t pll_high;
+/* FSK: the cycles of a bit, 16.16, and what is left of the last one */
+#define FSK_BIT (CPU_HZ / 9600u << 16)
+static uint32_t fsk_bit, fsk_frac;
+static uint32_t bit_measured; /* the same, 0: not yet; see clock_poll */
+/* A change of the line goes through these gains of both generators first, see fsk_change(). */
+#define STEPS_MAX 4u
+static uint16_t step_reg[2][STEPS_MAX];
+static uint8_t steps = 3, step_level[STEPS_MAX] = {20, 50, 80}; /* % of the way */
+static uint16_t step_cycles = 625; /* 13 us */
+/* REG_71 and REG_72 while the generators turn into place: 90 and 270 degrees, and 25 more, where the
+ * modulation is strongest (measured). */
+#define TURN_MS 2u
+static const uint16_t turn_word[2] = {1291u + 363u, 3u * 1291u + 363u};
 
 /* ---- main loop ---- */
 static enum { RX, TX_SETTLE, TX_PA, TX_RAMP, TX_ON } state;
@@ -73,6 +87,25 @@ static uint16_t tx_dev;
 static int rssi = -160;
 static uint32_t rssi_at, battery_at;
 static uint16_t battery; /* 10 mV */
+
+/* ---- measurements: commands 0x70 to 0x75 of the host ---- */
+#define CAPTURE_SAMPLES (TXQ_SIZE / 3u * 2u) /* 12 bits each: 71 ms */
+#define EXTRA_MAX 8u
+
+/* What the host sets. */
+static uint32_t test_bit;    /* 0: bit_measured */
+static uint8_t test_gain;    /* 0: from the deviation */
+static uint8_t test_pattern; /* the line changes every so many bits, 0: the frame */
+static uint8_t pattern_at;
+static bool pattern_line;
+/* Registers of the host: [0] sending, [1] receiving, written after REG_30 starts the chip; [2] and [3]
+ * the same before it. What makes up the filters seems to count only from that start on. */
+static struct {
+    uint8_t n, reg[EXTRA_MAX];
+    uint16_t value[EXTRA_MAX];
+} extra[4];
+static uint8_t *capture; /* the memory of the transmit queue */
+static uint32_t capture_n;
 
 /* ---- calibration of the factory ---- */
 static uint8_t power_table[2][3][3]; /* VHF, UHF; low, mid, high; three frequencies */
@@ -106,22 +139,51 @@ static void timer_stop(void)
 static void sampling_start(void)
 {
     ring_r = ring_w;
-    timer_start(ISR_SAMPLE, CPU_HZ / SAMPLE_RATE);
-}
-
-/* The high half stays the same during a transmission (one_page). PLL2 writes it all the same: in
- * case the chip takes the frequency over only then. */
-static void set_pll(uint32_t f)
-{
-    bk_write_fast(0x38, (uint16_t)f);
-    if (isr == ISR_PLL2)
-        bk_write_fast(0x39, pll_high);
+    (void)adc_next(); /* the first one is ready with the first interrupt */
+    timer_start(ISR_SAMPLE, SAMPLE_CYCLES);
 }
 
 static void tx_end_isr(void)
 {
     TIM3->CR1 = 0;
     tx_done = true;
+}
+
+static uint32_t cycles_now(void)
+{
+    uint32_t ms, v;
+    do {
+        ms = ms_ticks;
+        v = SysTick->VAL;
+    } while (ms != ms_ticks);
+    return ms * (CPU_HZ / 1000u) + (CPU_HZ / 1000u - 1u) - v;
+}
+
+static int next_line(void)
+{
+    int line = mod_next(&mod, &gen);
+    /* the pattern, as long as the frame would last */
+    if (line >= 0 && test_pattern) {
+        if (++pattern_at >= test_pattern) {
+            pattern_at = 0;
+            pattern_line = !pattern_line;
+        }
+        line = pattern_line;
+    }
+    return line;
+}
+
+/* The chip takes the gains over only 25390 times per second (26 MHz / 1024), at moments nobody knows:
+ * a hard change of the line would come up to 0.38 bits too late, every time another part of that.
+ * With a ramp in steps of 1/8 bit the chip finds about the value that belongs to its moment. */
+static void fsk_change(int line)
+{
+    for (uint32_t i = 0; i < steps; i++) {
+        bk_write_fast(0x70, step_reg[line][i]);
+        while (TIM3->CNT < (i + 1u) * step_cycles)
+            ;
+    }
+    bk_write_fast(0x70, gain_reg[line]);
 }
 
 void TIM3_IRQHandler(void)
@@ -136,35 +198,24 @@ void TIM3_IRQHandler(void)
     }
     /* The line changes first, at the same time after every interrupt; the next bit is worked
      * out behind it. */
-    if (what == ISR_PLL1 && tx_half) {
-        if (tx_change)
-            set_pll(pll[tx_line]);
-        tx_half = false;
-        tx_next = mod_next(&mod, &gen);
-        return;
-    }
     int n = tx_next;
     if (n < 0) {
         tx_end_isr();
         return;
     }
-    tx_change = n != tx_line;
+    bool change = n != tx_line;
     tx_line = n;
-    if (what == ISR_AFSK) {
-        if (tx_change) {
-            bk_write(0x71, tone_reg[n]);
-            bk_write(0x70, gain_reg[n]);
-        }
-    } else if (what == ISR_PLL2) {
-        if (tx_change)
-            set_pll(pll[n]);
-    } else {
-        if (tx_change)
-            set_pll(pll[2]); /* half way */
-        tx_half = true;
-        return;
+    if (what == ISR_FSK) {
+        uint32_t c = fsk_frac + fsk_bit;
+        fsk_frac = c & 0xFFFFu;
+        TIM3->ARR = (c >> 16) - 1u; /* of the bit that has just begun */
+        if (change)
+            fsk_change(n);
+    } else if (change) {
+        bk_write(0x71, tone_reg[n]);
+        bk_write(0x70, gain_reg[n]);
     }
-    tx_next = mod_next(&mod, &gen);
+    tx_next = next_line();
 }
 
 /* ------------------------------------------------------------- calibration ---- */
@@ -251,6 +302,12 @@ static void set_dcd(bool on)
     tnc_dcd(on);
 }
 
+static void write_extra(unsigned which)
+{
+    for (unsigned i = 0; i < extra[which].n; i++)
+        bk_write(extra[which].reg[i], extra[which].value[i]);
+}
+
 static void rx_setup(void)
 {
     bool fm = settings.mode == MODE_FM, fsk = settings.mode == MODE_FSK;
@@ -274,17 +331,24 @@ static void rx_setup(void)
     bk_write(0x2F, 0x9890);
     bk_write(0x54, 0x9009);
     bk_write(0x55, 0x31A9);
-    /* FSK: no high-pass, low-pass and de-emphasis in the audio path, no AFC */
+    /* FSK: no high-pass, low-pass and de-emphasis in the audio path */
     bk_write(0x2B, fsk ? 0x0700 : 0x0000);
-    bk_modify(0x73, 0x0010, fsk ? 0x0010 : 0);
+    /* AFC only for speech: without a signal it runs away on the noise and comes back too slowly, the
+     * first frame after a pause is lost (12 of 12, with AFC off none). */
+    bk_modify(0x73, 0x0010, fm ? 0 : 0x0010);
     bk_write(0x3D, 0x2AAB);
     bk_write(0x48, af_gain);
     bk_write(0x47, fsk ? 0x6942 : 0x6142);
     /* on */
     bk_write(0x37, 0x9F1F);
+    /* FSK: a fixed gain of the receiver, its highest. While the chip turns it down after a strong signal
+     * has come, up to 25 ms long, each step disturbs a bit. */
+    bk_write(0x7E, fsk ? 0xB03E : 0x303E);
+    write_extra(3);
     bk_write(0x30, 0);
     bk_write(0x30, 0xBFF1);
     bk_pins(BK_VHF_LNA | BK_UHF_LNA, lna(settings.frequency) | BK_RX_ENABLE);
+    write_extra(1);
 
     demod_init(&demod, fsk);
     state = RX;
@@ -319,6 +383,21 @@ void demod_frame(const uint8_t *f, unsigned len)
     tnc_received(f, len);
 }
 
+/* Two samples in three bytes, the first one in the lower bits. */
+static void capture_sample(uint16_t v)
+{
+    if (!capture || capture_n >= CAPTURE_SAMPLES || !txq_lent())
+        return;
+    uint8_t *p = capture + capture_n / 2u * 3u;
+    if (capture_n++ & 1u) {
+        p[1] = (uint8_t)(p[1] | (v & 15u) << 4);
+        p[2] = (uint8_t)(v >> 4);
+    } else {
+        p[0] = (uint8_t)v;
+        p[1] = (uint8_t)(v >> 8);
+    }
+}
+
 static void demodulate(void)
 {
     uint32_t n = ring_w - ring_r;
@@ -329,8 +408,11 @@ static void demodulate(void)
     }
     if (n > 128u)
         n = 128u;
-    while (n--)
-        demod_sample(&demod, ring[ring_r++ & (RING - 1u)] & 0xFFFu);
+    while (n--) {
+        uint16_t v = ring[ring_r++ & (RING - 1u)] & 0xFFFu;
+        capture_sample(v);
+        demod_sample(&demod, v);
+    }
     set_dcd(demod_dcd(&demod));
 }
 
@@ -355,12 +437,8 @@ static void squelch(void)
 
 static void measure_battery(void)
 {
-    bool sampling = state == RX && settings.mode != MODE_FM;
-    if (sampling)
-        timer_stop();
-    battery = (uint16_t)((uint32_t)adc_battery() * 760u / battery_cal);
-    if (sampling)
-        timer_start(ISR_SAMPLE, CPU_HZ / SAMPLE_RATE);
+    bool sampling = isr == ISR_SAMPLE && (TIM3->CR1 & TIM_CR1_CEN);
+    battery = (uint16_t)((uint32_t)adc_battery(sampling) * 760u / battery_cal);
 }
 
 /* -------------------------------------------------------------------- send ---- */
@@ -369,14 +447,6 @@ static void measure_battery(void)
 static bool in_band(uint32_t f)
 {
     return (f >= 144010000u && f <= 145990000u) || (f >= 430010000u && f <= 439990000u);
-}
-
-/* FSK moves the PLL with two registers of 16 bits. Where both frequencies do not share the high
- * one, every change would lead over a frequency 655 kHz away. */
-static bool one_page(uint32_t f, uint32_t dev)
-{
-    f /= 10u;
-    return (f - dev) >> 16 == (f + dev) >> 16;
 }
 
 const char *radio_tx_lock(void)
@@ -390,10 +460,8 @@ const char *radio_tx_lock(void)
         return "LOW BATT.";
     if (battery > 890u)
         return "VOLTAGE";
-    if (settings.mode == MODE_FSK && settings.fsk_tx == FSK_TX_OFF)
+    if (settings.mode == MODE_FSK && !settings.fsk_tx)
         return "9600";
-    if (settings.mode == MODE_FSK && !one_page(f, settings.fsk_dev))
-        return "9600 FREQ";
     return NULL;
 }
 
@@ -426,8 +494,12 @@ static void tx_setup(void)
     set_dcd(false);
     SPEAKER_OFF();
     bk_pins(BK_RX_ENABLE | BK_LED_GREEN, 0);
-    bk_write(0x2B, 0);
-    bk_write(0x43, tx_mode == MODE_FSK ? 0x3028 : bandwidth());
+    /* FSK: no high-pass, low-pass and pre-emphasis on the way to the transmitter; bits 3 to 5 are not
+     * documented, any of them opens a second low-pass at 3 kHz (measured). Then the widest filter.
+     * All this counts from REG_30 on. */
+    bool fsk = tx_mode == MODE_FSK;
+    bk_write(0x2B, fsk ? 0x003F : 0);
+    bk_write(0x43, fsk ? 0x31E8 : bandwidth());
     bk_frequency(tx_f / 10u);
     bk_write(0x47, 0x6042); /* audio off */
     bk_write(0x70, 0);
@@ -436,11 +508,18 @@ static void tx_setup(void)
     bk_write(0x36, 0);
     bk_write(0x37, 0x9D1F);
     bk_write(0x52, 0x028F);
+    /* Both tone generators start with REG_30 and turn from there on, heard or not. FSK turns them into place
+     * from zero: with the last tone of AFSK left in here they ended up anywhere, and the first frame came
+     * with next to no deviation. */
+    bk_write(0x71, 0);
+    bk_write(0x72, 0);
+    write_extra(2);
     bk_write(0x30, 0);
     if (fm)
         fm_source(call);
     else
         bk_write(0x30, 0xC3FA); /* without the microphone */
+    write_extra(0);
     state = TX_SETTLE;
     state_at = tx_at = now;
     tnc_transmitting(true);
@@ -452,6 +531,27 @@ static uint8_t twisted(uint8_t level, int8_t db)
     static const uint8_t factor[13] = {32, 36, 40, 45, 51, 57, 64, 72, 81, 90, 101, 114, 128};
     uint32_t v = ((uint32_t)level * factor[db + 6] + 32u) / 64u;
     return (uint8_t)(v > 127u ? 127u : v);
+}
+
+/* The gain that gives this deviation: measured with two radios on 2026-12-24, 12.5 is 20 Hz (estimated
+ * from AFSK); it bends, and from 110 on the chip limits. */
+static uint32_t fsk_gain(uint32_t a)
+{
+    static const uint16_t curve[11][2] = {{0, 0},     {45, 5},    {84, 10},   {157, 20},   {229, 30},  {351, 40},
+                                          {501, 50},  {645, 60},  {876, 70},  {1452, 90},  {2436, 110}};
+    unsigned i = 1;
+    while (i < 10u && a > curve[i][0])
+        i++;
+    uint32_t a0 = curve[i - 1u][0], a1 = curve[i][0], g0 = curve[i - 1u][1], g1 = curve[i][1];
+    a = a > a1 ? a1 : a;
+    return g0 + ((a - a0) * (g1 - g0) + (a1 - a0) / 2u) / (a1 - a0);
+}
+
+/* REG_70 for a level of -100 to 100 % of `a`: bits 15 and 7: both generators on, one of them heard */
+static uint16_t fsk_level(uint32_t a, int32_t percent)
+{
+    uint32_t g = fsk_gain(a * (uint32_t)(percent < 0 ? -percent : percent) / 100u);
+    return (uint16_t)(0x8080u | (percent < 0 ? g : g << 8));
 }
 
 static void tx_bits(void)
@@ -467,19 +567,33 @@ static void tx_bits(void)
     txgen_start(&gen, flags > least ? flags : least, fsk ? 4 : 2, calibrating);
     mod_init(&mod, fsk);
     tx_done = false;
-    tx_half = tx_change = false;
     tx_line = 0;
-    tx_next = mod_next(&mod, &gen);
+    tx_next = next_line();
     if (fsk) {
-        uint32_t f = tx_f / 10u;
-        pll[0] = f - tx_dev;
-        pll[1] = f + tx_dev;
-        pll[2] = f;
-        pll_high = (uint16_t)(f >> 16);
-        bool two = settings.fsk_tx == FSK_TX_PLL1;
-        isr = two ? ISR_PLL1 : ISR_PLL2;
-        set_pll(pll[0]);
-        timer_start(two ? ISR_PLL1 : ISR_PLL2, CPU_HZ / (two ? 19200u : 9600u));
+        uint32_t a = tx_dev * 25u / 4u;
+        if (test_gain)
+            for (a = 0; a < 2436u && fsk_gain(a) < test_gain; a++)
+                ;
+        fsk_bit = test_bit ? test_bit : bit_measured ? bit_measured : FSK_BIT;
+        fsk_frac = 0;
+        gain_reg[0] = fsk_level(a, -100);
+        gain_reg[1] = fsk_level(a, 100);
+        for (unsigned i = 0; i < steps; i++) {
+            step_reg[1][i] = fsk_level(a, 2 * step_level[i] - 100);
+            step_reg[0][i] = fsk_level(a, 100 - 2 * step_level[i]);
+        }
+        bk_write(0x71, turn_word[0]);
+        bk_write(0x72, turn_word[1]);
+        bk_write(0x70, 0x8080);
+        uint32_t from = cycles_now();
+        while (cycles_now() - from < TURN_MS * (CPU_HZ / 1000u))
+            ;
+        bk_write(0x71, 0);
+        bk_write(0x72, 0);
+        tx_line = tx_next;
+        bk_write(0x70, gain_reg[tx_line]);
+        bk_write(0x50, 0x3B18);
+        timer_start(ISR_FSK, CPU_HZ / 9600u);
     } else {
         uint8_t high = twisted(settings.afsk_level, settings.twist);
         /* Hz * 10.32444 */
@@ -639,6 +753,139 @@ uint8_t port_level(void)
     return demod_level(&demod);
 }
 
+/* The clock of the processor is off by up to 1 %. That of the computer at the USB is good to some
+ * 0.001 %: from it comes the length of a bit of FSK 9600. */
+static void clock_poll(void)
+{
+    static uint32_t at, from;
+    static uint8_t frame;
+    static bool have;
+    if (!usb_connected()) {
+        have = false;
+        return;
+    }
+    if (now - at < CLOCK_MS)
+        return;
+    at = now;
+    uint8_t f = usb_frame();
+    uint32_t begin = cycles_now();
+    while (usb_frame() == f) {
+        if (cycles_now() - begin > CPU_HZ / 1000u * 3u / 2u) {
+            have = false;
+            return;
+        }
+    }
+    uint32_t to = cycles_now();
+    f = usb_frame();
+    uint32_t cycles = to - from;
+    uint32_t about = (cycles + CPU_HZ / 2000u) / (CPU_HZ / 1000u);
+    /* the counter tells only the last 8 bits */
+    uint32_t frames = about + (uint32_t)(int32_t)(int8_t)(uint8_t)((uint8_t)(f - frame) - about);
+    if (have && about >= 1000u && about < 10000u) {
+        /* cycles per millisecond, 16.16 */
+        uint32_t c = (cycles / frames << 16) + (cycles % frames << 16) / frames;
+        c = c / 96u * 10u;
+        if (c > FSK_BIT / 100u * 98u && c < FSK_BIT / 100u * 102u)
+            bit_measured = c;
+    }
+    from = to;
+    frame = f;
+    have = true;
+}
+
+/* ------------------------------------------------------------ measurements ---- */
+
+void radio_capture_stop(void)
+{
+    capture = NULL;
+}
+
+static uint8_t *put_u32(uint8_t *a, uint32_t v)
+{
+    for (int s = 24; s >= 0; s -= 8)
+        *a++ = (uint8_t)(v >> s);
+    return a;
+}
+
+unsigned port_test(const uint8_t *c, unsigned n, uint8_t *a)
+{
+    uint8_t *o = a;
+    *o++ = c[0];
+    switch (c[0]) {
+    case 0x70: /* FSK 9600 */
+        if (n >= 7u && c[5] <= 127u && state == RX) {
+            uint32_t g = (uint32_t)c[1] << 24 | (uint32_t)c[2] << 16 | (uint32_t)c[3] << 8 | c[4];
+            if (!g || (g > FSK_BIT / 100u * 95u && g < FSK_BIT / 100u * 105u)) {
+                test_bit = g;
+                test_gain = c[5];
+                test_pattern = c[6];
+            }
+        }
+        o = put_u32(o, test_bit);
+        *o++ = test_gain;
+        *o++ = test_pattern;
+        break;
+    case 0x71: { /* registers: which list, see `extra`; then register, value */
+        if (n < 2u || c[1] > 3u || (n - 2u) % 3u || (n - 2u) / 3u > EXTRA_MAX || state != RX)
+            return 0;
+        /* frequency, power amplifier, its switches and the chip itself are not for tests */
+        for (unsigned i = 2; i < n; i += 3)
+            if (c[i] == 0u || c[i] > 0x7Fu || (c[i] >= 0x30u && c[i] <= 0x3Bu))
+                return 0;
+        extra[c[1]].n = (uint8_t)((n - 2u) / 3u);
+        for (unsigned i = 0; i < extra[c[1]].n; i++) {
+            extra[c[1]].reg[i] = c[2u + 3u * i];
+            extra[c[1]].value[i] = (uint16_t)(c[3u + 3u * i] << 8 | c[4u + 3u * i]);
+        }
+        if (c[1] & 1u)
+            radio_apply();
+        *o++ = c[1];
+        *o++ = extra[c[1]].n;
+        break;
+    }
+    case 0x72: /* captures the audio of the receiver from now on */
+        capture = state == RX && settings.mode != MODE_FM ? txq_lend() : NULL;
+        capture_n = 0;
+        *o++ = capture != NULL;
+        break;
+    case 0x73: { /* reads it, from this byte on */
+        if (n < 3u)
+            return 0;
+        uint32_t at = (uint32_t)c[1] << 8 | c[2], have = capture && txq_lent() ? capture_n / 2u * 3u : 0;
+        *o++ = c[1];
+        *o++ = c[2];
+        for (unsigned i = 0; i < 240u && at < have; i++)
+            *o++ = capture[at++];
+        break;
+    }
+    case 0x74: /* the clock */
+        o = put_u32(o, bit_measured);
+        o = put_u32(o, RCC->CR);
+        o = put_u32(o, RCC->CFGR);
+        o = put_u32(o, RCC->PLLCFGR);
+        break;
+    case 0x75: /* the ramp at a change of the line: steps, cycles from one to the next, levels */
+        if (n >= 4u && c[1] <= STEPS_MAX && n >= 4u + c[1] && state == RX) {
+            uint32_t cycles = (uint32_t)c[2] << 8 | c[3];
+            if (c[1] * cycles <= 2500u) { /* the next bit has to be worked out as well */
+                steps = c[1];
+                step_cycles = (uint16_t)cycles;
+                for (unsigned i = 0; i < steps; i++)
+                    step_level[i] = c[4u + i] > 100u ? 100u : c[4u + i];
+            }
+        }
+        *o++ = steps;
+        *o++ = (uint8_t)(step_cycles >> 8);
+        *o++ = (uint8_t)step_cycles;
+        for (unsigned i = 0; i < steps; i++)
+            *o++ = step_level[i];
+        break;
+    default:
+        return 0;
+    }
+    return (unsigned)(o - a);
+}
+
 /* --------------------------------------------------------------- main loop ---- */
 
 void radio_apply(void)
@@ -715,6 +962,8 @@ void radio_poll(uint32_t ms)
     }
     if (apply)
         rx_setup();
+    if (!dcd && txq_empty())
+        clock_poll();
 
     if (ms - rssi_at >= 50u) {
         rssi_at = ms;
@@ -726,9 +975,7 @@ void radio_poll(uint32_t ms)
         demodulate();
     bool fm = settings.mode == MODE_FM;
     bool data = !txq_empty() || calibrate;
-    /* Measuring stops the sampling for a moment, so not during a signal; but the transmitter
-     * never relies on an old value. In FM nothing is sampled. */
-    if ((!dcd || fm || (data && !pausing)) && ms - battery_at >= 2000u) {
+    if (ms - battery_at >= 2000u) {
         battery_at = ms;
         measure_battery();
     }

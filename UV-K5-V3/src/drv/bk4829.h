@@ -25,7 +25,7 @@ void bk_write(uint8_t reg, uint16_t value);
 uint16_t bk_read(uint8_t reg);
 /* reg = (reg & ~clear) | set */
 void bk_modify(uint8_t reg, uint16_t clear, uint16_t set);
-/* As bk_write with shorter pauses, for the direct modulation of the PLL. */
+/* As bk_write with shorter pauses, for the bits of FSK 9600; takes the same time for every value. */
 void bk_write_fast(uint8_t reg, uint16_t value);
 void bk_pins(uint16_t clear, uint16_t set);
 /* 10 Hz units */

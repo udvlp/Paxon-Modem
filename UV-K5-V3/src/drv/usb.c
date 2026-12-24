@@ -202,6 +202,11 @@ bool usb_connected(void)
     return configured && !suspended && usb_device_is_configured();
 }
 
+uint8_t usb_frame(void)
+{
+    return (uint8_t)*(volatile uint16_t *)(USBD_BASE + 0x0Cu);
+}
+
 void usb_poll(uint32_t ms)
 {
     now = ms;

@@ -76,8 +76,7 @@ static void check(settings_t *s)
         s->afsk_level = 66;
     if (s->twist < -6 || s->twist > 6)
         s->twist = 0;
-    if (s->fsk_tx > FSK_TX_PLL2)
-        s->fsk_tx = FSK_TX_OFF;
+    s->fsk_tx = s->fsk_tx != 0;
     if (s->fsk_dev < 100u || s->fsk_dev > 400u)
         s->fsk_dev = 240;
     if (s->squelch > 9u)

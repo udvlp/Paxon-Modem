@@ -124,25 +124,44 @@ static void adc_init(void)
     adc_select(CH_AUDIO);
 }
 
-static uint16_t convert(void)
+/* The value of the running conversion; reading it clears EOC as well. */
+static uint16_t finish(void)
 {
-    (void)ADC1->DR; /* clears EOC */
-    ADC1->CR2 |= ADC_CR2_SWSTART | ADC_CR2_EXTTRIG;
-    for (unsigned n = 0; !(ADC1->SR & ADC_SR_EOC) && n < 2000u; n++) {
+    for (unsigned n = 0; !(ADC1->SR & ADC_SR_EOC) && n < 200u; n++) {
     }
     return (uint16_t)(ADC1->DR & 0xFFFu);
 }
 
-uint16_t adc_battery(void)
+static uint16_t convert(void)
 {
-    delay_us(10); /* a conversion may still run */
-    adc_select(CH_BATTERY);
-    (void)convert();
+    ADC1->CR2 |= ADC_CR2_SWSTART | ADC_CR2_EXTTRIG;
+    return finish();
+}
+
+volatile uint16_t adc_held;
+
+uint16_t adc_battery(bool sampling)
+{
     uint32_t sum = 0;
-    for (unsigned i = 0; i < 4u; i++)
+    for (unsigned i = 0; i < 4u; i++) {
+        /* Right behind an interrupt there are 26 us until the next one; this takes 21 at most: the end
+         * of the running conversion and three more. The other interrupts wait as well. */
+        __disable_irq();
+        while (sampling && (TIM3->CNT > 220u || (TIM3->SR & TIM_SR_UIF))) { /* in this order */
+            __enable_irq();
+            __NOP();
+            __disable_irq();
+        }
+        uint16_t audio = sampling ? finish() : 0u;
+        adc_select(CH_BATTERY);
+        (void)convert(); /* still has some of the other channel */
         sum += convert();
-    adc_select(CH_AUDIO);
-    (void)convert();
+        adc_select(CH_AUDIO);
+        (void)convert();
+        if (sampling)
+            adc_held = audio | 0x8000u;
+        __enable_irq();
+    }
     return (uint16_t)(sum / 4u);
 }
 

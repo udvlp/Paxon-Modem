@@ -23,4 +23,7 @@ bool usb_write(const uint8_t *data, unsigned len);
 /* The cable is connected and the host has set the device up. */
 bool usb_connected(void);
 
+/* Counts the milliseconds of the host, modulo 256: its clock comes from a crystal. */
+uint8_t usb_frame(void);
+
 #endif

@@ -61,7 +61,7 @@ Alle Zahlen mit dem höchsten Byte zuerst.
 | `03` Leistung | ein Byte | keine |
 | `10` Zustand | – | ungefragt alle 500 ms: S-Wert 0–63 (−125 bis −50 dBm), Mitte `80`, Pegel |
 | `20` Frequenz in Hz | leer: Frage; sonst Empfang (32 Bit, Hz), Ablage (32 Bit mit Vorzeichen, Hz) | dieselbe Form |
-| `21` Version | – | Text, `UV-K5-V3 6PACK 1.2` |
+| `21` Version | – | Text, `UV-K5-V3 6PACK 1.3` |
 
 `20` und `21` sind **eigene Erweiterungen**, die der PR430 nicht kennt: Das Kommando `01` kann 2 m
 nicht ausdrücken. Paxon NT benutzt `20` in der Version **nach 4.0.4045**: Es fragt damit, wenn in den
@@ -77,6 +77,20 @@ Kommando kam. Ein normaler 6PACK-Treiber sieht die Erweiterungen so nie.
 
 Leistung: `00`–`07` minimal (4/25 des kleinen Werts), `08`–`1F` klein, `20`–`9F` mittel, ab `A0` groß,
 jeweils aus der Werkskalibrierung des Geräts.
+
+### Messbefehle
+
+Generatoren und Register verstellen, ohne neu zu flashen, und das Audio des Empfängers aufzeichnen: Ein zweites
+Gerät wird so zum Messempfänger. Paxon benutzt sie nicht. Alles gilt bis zum Ausschalten.
+
+| Kommando | Inhalt | Antwort |
+|---|---|---|
+| `70` FSK 9600 | leer: Frage; sonst Prozessortakte je Bit (32 Bit, 16.16; 0: gemessen), Verstärkung der Generatoren (0–127; 0: aus `9600 deviation`), Muster: statt des Frames wechselt die Leitung alle so viele Bits (0: Frame) | dieselbe Form, was jetzt gilt |
+| `71` Register | `00` beim Senden, `01` beim Empfang, jeweils nach dem Start des Chips mit `REG_30`; `02`, `03` ebenso davor; dann bis zu 8-mal Register und Wert (16 Bit), ohne: keine | `00` bis `03`, Anzahl; **keine** bei Register `00` und `30`–`3B` (Frequenz, Endstufe, Schalter) |
+| `72` Aufzeichnen | – | `01`: läuft, 71 ms ab jetzt; `00`: geht gerade nicht |
+| `73` Auslesen | Anfang (16 Bit, in Bytes) | Anfang, bis zu 240 Bytes: 12 Bit je Abtastwert bei 38,4 kHz, zwei in drei Bytes, der erste in den unteren Bits |
+| `74` Takt | – | gemessene Prozessortakte je Bit mit 9600 Baud (32 Bit, 16.16; 0: noch nicht), dann `RCC_CR`, `RCC_CFGR`, `RCC_PLLCFGR` |
+| `75` Flanke | leer: Frage; sonst Zahl der Stufen (0–4) an einem Wechsel der Leitung, Prozessortakte von einer zur nächsten (16 Bit; zusammen höchstens 2500), dann je Stufe, wie viel Prozent des Weges sie ausmacht. Ab Werk 3, 625, 20, 50, 80 | dieselbe Form, was jetzt gilt |
 
 ## Kalibrierung sichern und zurückspielen
 

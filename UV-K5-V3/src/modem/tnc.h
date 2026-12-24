@@ -12,7 +12,7 @@
 
 /* Shown on the display and told to the host. */
 #ifndef FIRMWARE_VERSION /* the UV-K5 V1 has its own */
-#define FIRMWARE_VERSION "1.2"
+#define FIRMWARE_VERSION "1.3"
 #endif
 
 enum {
@@ -60,5 +60,11 @@ void port_set_mode(uint8_t mode);
 void port_set_power(uint8_t power); /* 0..255 as the PR430 */
 int port_rssi(void);                /* dBm */
 uint8_t port_level(void);           /* deviation 0..255 */
+#ifdef MEASUREMENTS /* not the UV-K5 V1 */
+/* The commands 0x70 to 0x7F for measurements, see docs/PROTOKOLL.md. The length of the answer, at
+ * most TEST_ANSWER; 0: none. */
+#define TEST_ANSWER 256u
+unsigned port_test(const uint8_t *c, unsigned n, uint8_t *answer);
+#endif
 
 #endif

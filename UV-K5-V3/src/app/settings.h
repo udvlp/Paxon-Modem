@@ -8,7 +8,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-enum { FSK_TX_OFF, FSK_TX_PLL1, FSK_TX_PLL2 };
 enum { LIGHT_OFF, LIGHT_AUTO, LIGHT_ON };
 
 typedef struct {
@@ -22,7 +21,7 @@ typedef struct {
     uint8_t squelch;    /* 0..9, FM */
     uint8_t afsk_level; /* 10..127 */
     int8_t twist;       /* dB: 2200 Hz against 1200 Hz */
-    uint8_t fsk_tx;     /* FSK_TX_... */
+    uint8_t fsk_tx;     /* send with FSK 9600; up to 1.2 one of several ways */
     uint8_t light;      /* LIGHT_... */
     uint8_t ctcss;      /* FM, sent: 0 none, else ctcss_tones[ctcss - 1] */
     uint8_t reserved[4]; /* 0 */

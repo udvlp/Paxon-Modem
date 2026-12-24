@@ -25,15 +25,23 @@ void hw_init(void);
 void delay_us(uint32_t us); /* at most some 10 ms */
 void delay_ms(uint32_t ms);
 
+/* A sample of the audio that adc_battery has taken over, with bit 15; 0: none. */
+extern volatile uint16_t adc_held;
+
 /* The receiver's audio at PA4: starts a conversion, its value is there with the next call. */
 static inline uint16_t adc_next(void)
 {
     uint16_t v = (uint16_t)ADC1->DR;
+    if (adc_held) {
+        v = adc_held;
+        adc_held = 0;
+    }
     ADC1->CR2 |= ADC_CR2_SWSTART | ADC_CR2_EXTTRIG;
     return v;
 }
-/* The battery; only while nothing calls adc_next. */
-uint16_t adc_battery(void);
+/* The battery. `sampling`: TIM3 calls adc_next with SAMPLE_CYCLES, and none of its samples suffers. */
+#define SAMPLE_CYCLES 1250u
+uint16_t adc_battery(bool sampling);
 
 void watchdog_start(void);
 static inline void watchdog_feed(void)

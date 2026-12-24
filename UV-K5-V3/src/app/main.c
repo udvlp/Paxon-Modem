@@ -41,6 +41,7 @@ _Static_assert(TXQ_SIZE >= FLASH_SECTOR, "a sector does not fit into the queue")
 
 uint8_t *port_restore_begin(void)
 {
+    radio_capture_stop();
     sector = radio_sending() ? NULL : txq_lend();
     if (sector)
         flash_read(FLASH_CALIBRATION, sector, FLASH_SECTOR);

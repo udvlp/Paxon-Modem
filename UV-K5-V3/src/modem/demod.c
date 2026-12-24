@@ -51,13 +51,25 @@ static const int8_t cos2200[48] = {
 #define F_STEP   16384
 #define F_CENTER 49152
 #define F_SHIFT  2
-#define F_RUN    40u /* bits without a change: the scrambler does not make so many */
-/* Decision feedback of the slicers / 32: corners near 1 kHz and 400 Hz, none, none */
-static const uint8_t f_droop[SLICERS] = {5, 2, 0, 0};
+#define F_LEAD   1932 /* the best moment, seen from the middle of two crossings */
+#define F_RUN    28u /* bits without a change: the scrambler hardly ever makes so many */
+/* fsk_own(): the filter for the clock, the newest sample first, and its slow part, / 32 */
+#define OWN_FILTER(x0, x1, x2, x3, x4, x5) (29 * (x3 + x4) + 20 * x5 + 12 * x2 - 13 * x1 - 18 * x0)
+#define OWN_SLOW 24
+/* the filter that decides, once per bit, from the sample before the newest on; / 32 the feedback of the
+ * last bit, the one before and the slow part: least squares over 300 recordings, with some noise */
+#define OWN_DECIDE(x) (-9 * (x)[0] + 5 * (x)[1] + 16 * (x)[2] + 21 * (x)[3] + 19 * (x)[4] + 15 * (x)[5])
+#define OWN_LAST (-7)
+#define OWN_PREV 4
+#define OWN_BACK 42
+#define OWN_LEVEL 82 /* / 64: the level of a bit against that of the filter alone */
+/* 1 % of F_STEP << 8: how far the clock follows another rate */
+#define OWN_DRIFT (F_STEP / 100 * 256)
 
 /* ---- carrier detect ---- */
 #define LOCK_ON  27u /* of 32 changes in time */
 #define LOCK_OFF 20u
+#define OWN_OFF  16u /* the changes of a UV-K5 V3 jitter more; noise has 12 */
 
 void demod_init(demod_t *d, bool fsk)
 {
@@ -69,7 +81,7 @@ void demod_init(demod_t *d, bool fsk)
 }
 
 /* A change of the line at `phase` where the clock expects `center`. */
-static void lock_change(lock_t *l, int32_t phase, int32_t center, int32_t window)
+static void lock_change(lock_t *l, int32_t phase, int32_t center, int32_t window, uint32_t off)
 {
     int32_t e = phase - center;
     /* the phase runs from 0 to 65535 and wraps at the sampling point */
@@ -82,7 +94,7 @@ static void lock_change(lock_t *l, int32_t phase, int32_t center, int32_t window
     l->hist = (l->hist << 1) | in_time;
     if (l->good >= LOCK_ON)
         l->on = true;
-    else if (l->good < LOCK_OFF)
+    else if (l->good < off)
         l->on = false;
 }
 
@@ -201,7 +213,7 @@ static void afsk(demod_t *d, int32_t adc)
         bool level = line[n];
         s->phase += A_STEP;
         if (level != s->level) {
-            lock_change(&s->lock, s->phase, A_CENTER, 9000);
+            lock_change(&s->lock, s->phase, A_CENTER, 9000, LOCK_OFF);
             s->phase += (A_CENTER - s->phase) >> (s->lock.on ? A_LOCKED : A_SHIFT);
             s->level = level;
         }
@@ -217,60 +229,140 @@ static void afsk(demod_t *d, int32_t adc)
 
 /* -------------------------------------------------------------------- FSK ---- */
 
+/* The scrambler does not make so many bits without a change: a carrier without modulation. The
+ * feedback would hold the level for good, and with the amplitude of the noise before it, weaker
+ * modulation would not get through. */
+static void f_bit(demod_t *d, unsigned n, bool level)
+{
+    slicer_t *s = &d->sl[n];
+    if (++s->run >= F_RUN) {
+        s->run = 0;
+        s->droop = s->amp = 0;
+        s->drift = 0;
+        lock_lost(&s->lock);
+    }
+    /* G3RUH: x^17 + x^12 + 1 */
+    unsigned raw = level;
+    unsigned out = (raw ^ (s->descr >> 11) ^ (s->descr >> 16)) & 1u;
+    s->descr = (s->descr << 1) | raw;
+    bit(d, n, out == (unsigned)s->sampled);
+    s->sampled = out != 0;
+}
+
+/* The receiver for what another UV-K5 V3 sends, fitted to recordings of that (2026-12-24): its audio
+ * path takes away the slow part (corner near 1 kHz) and smears a bit into the next two. The filter
+ * and the feedback of the decided bits undo both. With 4 samples per bit, crossing and value are
+ * interpolated, and the clock follows the other station's rate. */
+static inline void fsk_own(demod_t *d, int32_t v, const int32_t *x)
+{
+    slicer_t *s = &d->sl[0];
+    /* the feedback makes up for a mean that follows faster: it is soon rid of the noise */
+    d->own_dc += ((v << 4) - d->own_dc) >> 8;
+    v -= d->own_dc >> 4;
+    int32_t old = d->own;
+    d->own = v;
+    int32_t a = old + d->own_slow, b = v + d->own_slow;
+    s->phase += F_STEP + (s->drift >> 8);
+    if ((a > 0) != (b > 0)) {
+        /* when it was: b / (b - a) of a sample ago, to 1/8; a division would take too long */
+        int32_t phase = s->phase - F_STEP / 16, m = b < 0 ? -b : b, all = m + (a < 0 ? -a : a);
+        for (int32_t part = F_STEP / 2; part >= F_STEP / 8; part >>= 1) {
+            m <<= 1;
+            if (m >= all) {
+                m -= all;
+                phase -= part;
+            }
+        }
+        lock_change(&s->lock, phase, 32768, 12000, OWN_OFF);
+        int32_t e = 32768 + F_LEAD - phase;
+        if (e > 32768)
+            e -= 65536;
+        else if (e < -32768)
+            e += 65536;
+        /* fast while it is looking, calm with a signal */
+        if (s->lock.on) {
+            s->phase += e >> 4;
+            s->drift += e >> 3;
+        } else {
+            s->phase += e >> 3;
+            s->drift += (e >> 2) + (e >> 3);
+        }
+        s->drift = s->drift > OWN_DRIFT ? OWN_DRIFT : s->drift < -OWN_DRIFT ? -OWN_DRIFT : s->drift;
+    }
+    if (s->phase < 65536)
+        return;
+    s->phase -= 65536;
+    int32_t last = s->level ? 1 : -1, prev = s->prev ? 1 : -1;
+    int32_t late = s->phase >> 8;
+    int32_t z = OWN_DECIDE(x + 1), z1 = OWN_DECIDE(x + 2);
+    /* 67 / 59: what a mean makes of the two filters */
+    z += ((z1 - z) * (late > 63 ? 63 : late) >> 6) - ((d->own_dc >> 4) * 145 >> 7);
+    /* without the feedback: that would hold itself at the level of the noise before the signal */
+    s->amp += (((z < 0 ? -z : z) * OWN_LEVEL >> 6) - s->amp) >> 5;
+    /* droop: the slow part, -128 to 128 */
+    z += (s->amp * ((OWN_BACK * s->droop + 128 * (OWN_LAST * last + OWN_PREV * prev)) >> 5)) >> 7;
+    bool level = z > 0;
+    s->droop += (((level ? 128 : -128) - s->droop) * 3) >> 3;
+    if (level != s->level)
+        s->run = 0;
+    s->prev = s->level;
+    s->level = level;
+    f_bit(d, 0, level);
+    d->own_slow = (s->amp * ((OWN_SLOW * s->droop) >> 7)) >> 5;
+}
+
+/* Decision feedback: a high-pass in the audio path takes the slow part out of the scrambled signal;
+ * the low-pass of the decided bits puts it back. Where it lies depends on the other station:
+ * `droop` / 32, 2 is near 400 Hz, 0 none. */
+static inline void fsk_slice(demod_t *d, unsigned n, int32_t z, int32_t droop)
+{
+    slicer_t *s = &d->sl[n];
+    if (droop)
+        z += s->droop;
+    bool level = z > 0;
+    if (droop) {
+        int32_t m = z < 0 ? -z : z;
+        s->amp += (m - s->amp) >> 7;
+        int32_t want = level ? s->amp : -s->amp;
+        s->droop += ((want - s->droop) * droop) >> 5;
+    }
+    int32_t phase = s->phase + F_STEP;
+    if (level != s->level) {
+        lock_change(&s->lock, phase, F_CENTER, 12000, LOCK_OFF);
+        phase += (F_CENTER - phase) >> F_SHIFT;
+        s->level = level;
+        s->run = 0;
+    }
+    if (phase >= 65536) {
+        phase -= 65536;
+        f_bit(d, n, level);
+    }
+    s->phase = phase;
+}
+
 static void fsk(demod_t *d, int32_t adc)
 {
-    int32_t *x = d->x;
     d->t++;
     d->dc += ((adc << 8) - d->dc) >> 10;
-    x[4] = x[3];
-    x[3] = x[2];
-    x[2] = x[1];
-    x[1] = x[0];
-    x[0] = adc - (d->dc >> 8);
+    d->x_i = (d->x_i - 1u) & 7u;
+    int32_t *x = d->x + d->x_i;
+    int32_t x0 = adc - (d->dc >> 8), x1 = x[1], x2 = x[2], x3 = x[3], x4 = x[4], x5 = x[5];
+    x[0] = x[8] = x0;
     /* x1 at DC, x1.6 at 2.4 kHz, x3 at 4.8 kHz: restores the single bits that the low-pass of the
      * audio path flattens */
-    int32_t y = (3 * x[2] - x[0] - x[4]) * 256;
-    /* for the last slicer the opposite, a low-pass: less noise where the audio path is wide */
-    int32_t smooth = (x[1] + 2 * x[2] + x[3]) * 64;
+    int32_t y = (3 * x2 - x0 - x4) * 256;
+    /* for one slicer the opposite, a low-pass: less noise where the audio path is wide */
+    int32_t smooth = (x1 + 2 * x2 + x3) * 64;
     int32_t a = (y < 0 ? -y : y) >> 7;
     if (a > d->peak)
         d->peak += (a - d->peak) >> 2;
     else
         d->peak -= (d->peak + 255) >> 8; /* as in peak() */
 
-    for (unsigned n = 0; n < SLICERS; n++) {
-        slicer_t *s = &d->sl[n];
-        /* Decision feedback: a high-pass in the audio path takes the slow part out of the
-         * scrambled signal; the low-pass of the decided bits puts it back. The real corner is not
-         * known, so each slicer takes another one. */
-        int32_t z = (n == SLICERS - 1u ? smooth : y) + s->droop;
-        bool level = z > 0;
-        int32_t m = z < 0 ? -z : z;
-        s->amp += (m - s->amp) >> 7;
-        int32_t want = level ? s->amp : -s->amp;
-        s->droop += ((want - s->droop) * f_droop[n]) >> 5;
-        s->phase += F_STEP;
-        if (level != s->level) {
-            lock_change(&s->lock, s->phase, F_CENTER, 12000);
-            s->phase += (F_CENTER - s->phase) >> F_SHIFT;
-            s->level = level;
-            s->run = 0;
-        }
-        if (s->phase >= 65536) {
-            s->phase -= 65536;
-            /* a carrier without modulation: the feedback holds the level for good */
-            if (++s->run >= F_RUN) {
-                s->run = 0;
-                lock_lost(&s->lock);
-            }
-            /* G3RUH: x^17 + x^12 + 1 */
-            unsigned raw = level;
-            unsigned out = (raw ^ (s->descr >> 11) ^ (s->descr >> 16)) & 1u;
-            s->descr = (s->descr << 1) | raw;
-            bit(d, n, out == (unsigned)s->sampled);
-            s->sampled = out != 0;
-        }
-    }
+    fsk_own(d, OWN_FILTER(x0, x1, x2, x3, x4, x5), x);
+    fsk_slice(d, 1, y, 2);
+    fsk_slice(d, 2, y, 0);
+    fsk_slice(d, 3, smooth, 0);
 }
 
 void demod_sample(demod_t *d, uint16_t adc)

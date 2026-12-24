@@ -35,7 +35,7 @@ enum {
 };
 static const char *const menu_name[M_COUNT] = {
     "Mode", "Power", "Bandwidth", "Shift", "Speaker", "Squelch (FM)", "CTCSS (FM)",
-    "AFSK level", "AFSK twist", "9600 TX (test)", "9600 deviation", "Light",
+    "AFSK level", "AFSK twist", "9600 TX", "9600 deviation", "Light",
 };
 static bool menu, editing;
 static uint8_t item;
@@ -65,7 +65,6 @@ static char *put_ctcss(char *o)
 
 static void value_text(unsigned i, char *o)
 {
-    static const char *const fsk_tx[3] = {"Off", "PLL 1", "PLL 2"};
     static const char *const lights[3] = {"Off", "10 s", "On"};
     switch (i) {
     case M_MODE:
@@ -96,7 +95,7 @@ static void value_text(unsigned i, char *o)
         put_str(put_num(o, settings.twist, 1, 0), " dB");
         break;
     case M_FSK_TX:
-        put_str(o, fsk_tx[settings.fsk_tx]);
+        put_str(o, settings.fsk_tx ? "On" : "Off");
         break;
     case M_FSK_DEV:
         put_str(put_num(o, settings.fsk_dev * 10, 1, 3), " kHz");
@@ -157,7 +156,7 @@ static void change(unsigned i, int d)
         settings.twist = (int8_t)clamp(settings.twist + d, -6, 6);
         break;
     case M_FSK_TX:
-        settings.fsk_tx = (uint8_t)turn(settings.fsk_tx, d, 3);
+        settings.fsk_tx = !settings.fsk_tx;
         break;
     case M_FSK_DEV:
         settings.fsk_dev = (uint16_t)clamp(settings.fsk_dev + 10 * d, 100, 400);
