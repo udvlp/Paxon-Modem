@@ -603,6 +603,34 @@ fn silent_after_the_watchdog() {
     silent_after_a_crash(false);
 }
 
+/// The squelch opens for a signal, not for noise, however strong: up to 1.3 it went by the level alone, and
+/// a real radio was hardly quiet at level 9. The thresholds are those of the calibration, on both bands.
+#[test]
+fn squelch_tells_noise_from_a_signal() {
+    for (hz, band, nor) in [
+        (438_300_000, 0, Nor::Factory),
+        (145_500_000, 0x60, Nor::Factory),
+        (145_500_000, 0, Nor::Blank),
+    ] {
+        let mut s = start(on(hz, Mode::Fm), nor);
+        s.at_receiver(-85, 70);
+        s.run(500);
+        assert!(s.bk(0x33) & 2 == 0, "{hz}: open without a signal");
+        if matches!(nor, Nor::Factory) {
+            let c = |i: u32| s.nor(0x1_0000 + band + 16 * i + 3) as u32;
+            assert_eq!(s.bk(0x78), c(0) << 8 | c(1));
+            assert_eq!(s.bk(0x4F), c(3) << 8 | c(2));
+            assert_eq!((s.bk(0x4D), s.bk(0x4E)), (0xA000 | c(4), 0x6C00 | c(5)));
+        }
+        s.at_receiver(-100, 5);
+        s.run(50);
+        assert!(s.bk(0x33) & 2 != 0, "{hz}: closed at a signal");
+        s.at_receiver(-85, 70);
+        s.run(50);
+        assert!(s.bk(0x33) & 2 == 0, "{hz}: open after the signal");
+    }
+}
+
 /// Squelch 0 in FM never closes: that is no reason not to save.
 #[test]
 fn saves_with_an_open_squelch() {
@@ -826,7 +854,7 @@ fn calibration_can_be_backed_up() {
     s.stat_reset();
     let (number, rest) = tool_answer(&after_6pack(s.tool(0x0514, &[1, 2, 3, 4], 100)));
     assert_eq!((number, rest.len()), (0x0515, 36));
-    assert_eq!(&rest[..16], b"UV-K5-V3 1.3\0\0\0\0");
+    assert_eq!(&rest[..16], b"UV-K5-V3 1.4\0\0\0\0");
     for (step, wait) in [(16u8, 20), (128, 60)] {
         for from in [(0x1E00u32, 0x2000u32, 0x10000u32), (0xB000, 0xB200, 0x10000)] {
             for at in (from.0..from.1).step_by(step as usize) {

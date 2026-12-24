@@ -134,6 +134,23 @@ Richtungen zusammen 400 von 400, mit 250 Bytes 100 von 100.
   `3028`; `7E2C` von FSK ist deutlich schlechter.
 - **Verstärkung des Empfängers:** Fest eingestellt bringt sie hier nichts, sie regelt weiter selbst.
 
+## Messwerte des Squelch
+
+Vom 24.12.2026, Version 1.4, dieselben zwei Geräte in FM mit 25 kHz. Bis Version 1.3 entschied nur der Pegel (−124 dBm bei Stufe
+1 bis −92 dBm bei Stufe 9); im Rauschen dieses Hauses schloss er damit kaum.
+
+| | Rauschen | Signal | zum Öffnen, 70 cm: Stufe 1 | Stufe 9 |
+|---|---|---|---|---|
+| Pegel (`REG_67`) | −104 bis −70 dBm | −57 bis −26 dBm | ab −113 dBm | ab −104,5 dBm |
+| Rauschen (`REG_65`) | 47–65 | 8–9 | bis 45 | bis 20 |
+| Störspitzen (`REG_63`) | 105–165 | 0 | bis 17 | bis 4 |
+
+- **Ohne Signal** blieb er auf 438,100 und 145,500 MHz bei beiden Geräten auf allen Stufen von 1 bis 9 zu.
+- **Mit Signal** (AFSK, 438,100 MHz, kleinste Leistung, je Stufe und Richtung ein Frame von 2 s) öffnete er nach 16 bis 80 ms,
+  blieb ohne Aussetzer offen und war 20 bis 68 ms nach dem Ende wieder zu.
+
+Nicht gemessen ist, ab welcher Feldstärke er bei einem schwachen Signal öffnet.
+
 ## Kalibrierung sichern und zurückspielen
 
 Die Kalibrierung gibt es nur für dieses eine Gerät. Ab Version 1.1 liest und schreibt UV Studio sie auch,
@@ -179,8 +196,9 @@ Der Weg ist aus UV Studio und dem Aufbau des Flash abgeleitet und hier nicht an 
 
 Am echten Gerät getestet sind Flashen über USB-C, Anzeige, USB und AFSK 1200 auf 2 m (Empfang und
 Senden). Auf 70 cm gingen AFSK 1200 und FSK 9600 in beide Richtungen (Messwerte mit
-[9600](#messwerte-mit-9600-baud) und [1200 Baud](#messwerte-mit-1200-baud)). Sprechfunk (mit CTCSS und Rufton) und das Setzen von 2 m aus Paxon liefen bisher nur
-im Emulator. Reihenfolge, die am wenigsten riskiert:
+[9600](#messwerte-mit-9600-baud) und [1200 Baud](#messwerte-mit-1200-baud)). In FM ist der
+[Squelch](#messwerte-des-squelch) geprüft; Senden in FM (mit CTCSS und Rufton) und das Setzen von 2 m aus Paxon
+liefen bisher nur im Emulator. Reihenfolge, die am wenigsten riskiert:
 
 1. Anzeige, Tasten, Akkuspannung (mit einem Messgerät vergleichen).
 2. USB: Paxon mit Gerätetyp PR430 verbindet sich, setzt Frequenz und Modus.

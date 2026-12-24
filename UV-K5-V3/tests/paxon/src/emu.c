@@ -178,6 +178,9 @@ static uint32_t bk_writes;
 static uint64_t scl_edge;
 static uint32_t min_scl = 1000000;
 static int rssi_idle, rssi_signal;
+/* What the squelch goes by besides the level: high without a signal. Only for FM. */
+static int noise_idle;
+static bool sq_open;
 
 /* The chip takes a frequency over when REG_30 switches it on, not before: a real one that was told new
  * frequencies while it transmitted sent a carrier without modulation. */
@@ -228,8 +231,16 @@ static uint16_t bk_get(uint32_t reg)
 {
     if (reg == 0x67)
         return (uint16_t)((air_on ? rssi_signal : rssi_idle) * 2 + 320);
-    if (reg == 0x0C)
-        return 0;
+    if (reg == 0x65 || reg == 0x63)
+        return (uint16_t)noise_idle;
+    if (reg == 0x0C) {
+        int level = (air_on ? rssi_signal : rssi_idle) * 2 + 320, noise = noise_idle;
+        if (sq_open)
+            sq_open = level >= (bk[0x78] & 0xFF) && noise <= (bk[0x4F] >> 8 & 0x7F) && noise <= (bk[0x4D] & 0xFF);
+        else
+            sq_open = level >= bk[0x78] >> 8 && noise <= (bk[0x4F] & 0x7F) && noise <= (bk[0x4E] & 0xFF);
+        return sq_open ? 2 : 0;
+    }
     return bk[reg];
 }
 
@@ -1247,6 +1258,13 @@ void emu_init(const uint8_t *image, uint32_t len, int nor_flash, int dtr)
     if (nor_flash == 1) {
         for (unsigned i = 0; i < 0x200; i++)
             nor[0x10000 + i] = (uint8_t)(i * 7 + (i >> 8)); /* every place different */
+        for (unsigned b = 0; b < 2; b++) /* squelch */
+            for (unsigned l = 0; l < 10; l++) {
+                uint8_t *q = nor + 0x10000 + 0x60 * b + l, s = (uint8_t)(b * 2 + l * 3);
+                q[0x00] = 70 + s, q[0x10] = 66 + s; /* level */
+                q[0x20] = 50 - s, q[0x30] = 54 - s; /* noise */
+                q[0x40] = 90 - s, q[0x50] = 86 - s; /* glitches */
+            }
         static const uint8_t p[3][3] = {{40, 42, 45}, {70, 74, 80}, {120, 126, 134}};
         for (unsigned b = 0; b < 7; b++)
             memcpy(nor + 0x100D0 + b * 16, p, 9);
@@ -1272,6 +1290,8 @@ void emu_init(const uint8_t *image, uint32_t len, int nor_flash, int dtr)
     mon_running = false;
     rssi_idle = -124;
     rssi_signal = -90;
+    noise_idle = 70;
+    sq_open = false;
     battery_v = 7.9;
     air_only = 0;
     clock_off = 0;
@@ -1393,6 +1413,11 @@ uint32_t emu_air_heard(uint8_t *to, uint32_t max)
 void emu_key(int col, int row) { key_col = col; key_row = row; }
 void emu_ptt(int on) { ptt = on != 0; }
 void emu_battery(double v) { battery_v = v; }
+void emu_squelch(int level, int noise)
+{
+    rssi_idle = level;
+    noise_idle = noise;
+}
 void emu_calibration_open(void) { nor_open = true; }
 void emu_set_nor(uint32_t a, uint32_t v) { nor[a & 0x1FFFFF] = (uint8_t)v; }
 uint32_t emu_nor(uint32_t a) { return nor[a & 0x1FFFFF]; }

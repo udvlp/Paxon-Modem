@@ -59,7 +59,7 @@ LED grün: Signal. LED rot: Sender an.
 | Bandwidth | 25, 12.5 kHz | Bandbreite; gilt für AFSK und FM |
 | Shift | 0, ±0.6, ±1.6, ±7.6, −9.4 MHz | Ablage |
 | Speaker | Off, On | Lautsprecher: Mithören der Daten |
-| Squelch (FM) | 0–9 | Rauschsperre; 0: offen |
+| Squelch (FM) | 0–9 | Rauschsperre nach Pegel und Rauschen, mit den Schwellen der Werkskalibrierung wie in der Originalfirmware; 0: offen |
 | CTCSS (FM) | Off, 67.0–254.1 Hz | Unterton beim Senden, 50 Töne |
 | AFSK level | 10–127 | Hub beim Senden, 66 ab Werk |
 | AFSK twist | −6 bis +6 dB | 2200 Hz gegenüber 1200 Hz |

@@ -11,8 +11,9 @@ eine [eigene Variante](../UV-K5-V1/README.md); sie benutzt `src/modem` und die S
 
 **Stand:** Die Firmware läuft auf einem echten Gerät. Getestet sind dort Empfang und Senden mit AFSK 1200
 auf 2 m und 70 cm und mit FSK 9600 auf 70 cm, auf 70 cm zwischen zwei Geräten in beide Richtungen (Messwerte mit
-[9600](docs/BAUEN.md#messwerte-mit-9600-baud) und [1200 Baud](docs/BAUEN.md#messwerte-mit-1200-baud)). Sprechfunk
-(mit CTCSS und Rufton) und das Setzen von 2 m aus Paxon liefen bisher nur im Emulator gegen Paxons eigene Treiber.
+[9600](docs/BAUEN.md#messwerte-mit-9600-baud) und [1200 Baud](docs/BAUEN.md#messwerte-mit-1200-baud)). In FM ist
+der [Squelch](docs/BAUEN.md#messwerte-des-squelch) geprüft; Senden in FM (mit CTCSS und Rufton) und das Setzen von 2 m
+aus Paxon liefen bisher nur im Emulator gegen Paxons eigene Treiber.
 
 - [Bauen, testen, flashen](docs/BAUEN.md)
 - [Bedienung und Einstellungen in Paxon](docs/BEDIENUNG.md)

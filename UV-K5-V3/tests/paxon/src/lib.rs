@@ -39,6 +39,7 @@ unsafe extern "C" {
     fn emu_nor(a: u32) -> u32;
     fn emu_set_nor(a: u32, v: u32);
     fn emu_calibration_open();
+    fn emu_squelch(level: i32, noise: i32);
     fn emu_keyed() -> i32;
     fn emu_lcd(to: *mut u8);
     fn emu_stat(i: i32) -> u32;
@@ -264,6 +265,10 @@ pub enum Key {
 impl<P: Protocol> Setup<P> {
     pub fn air_mode(&mut self, fsk: bool, noise: f64) {
         unsafe { emu_air_mode(fsk as i32, noise) }
+    }
+    /// Level (dBm) and noise at the receiver from now on: for FM, where the other station is not emulated.
+    pub fn at_receiver(&mut self, level: i32, noise: i32) {
+        unsafe { emu_squelch(level, noise) }
     }
     /// The other station is on this frequency (Hz) only.
     pub fn air_only(&mut self, hz: u32) {

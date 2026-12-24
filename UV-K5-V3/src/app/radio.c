@@ -85,10 +85,10 @@ static uint8_t tx_mode;
 static uint32_t tx_f;
 static uint16_t tx_dev;
 static int rssi = -160;
-static uint32_t rssi_at, battery_at;
+static uint32_t rssi_at, squelch_at, battery_at;
 static uint16_t battery; /* 10 mV */
 
-/* ---- measurements: commands 0x70 to 0x75 of the host ---- */
+/* ---- measurements: commands 0x70 to 0x76 of the host ---- */
 #define CAPTURE_SAMPLES (TXQ_SIZE / 3u * 2u) /* 12 bits each: 71 ms */
 #define EXTRA_MAX 8u
 
@@ -109,6 +109,10 @@ static uint32_t capture_n;
 
 /* ---- calibration of the factory ---- */
 static uint8_t power_table[2][3][3]; /* VHF, UHF; low, mid, high; three frequencies */
+/* UHF, VHF; what opens and closes the squelch: signal (0.5 dB above -160 dBm), noise and glitches, each at
+ * the levels 0 to 9 */
+enum { SQ_OPEN_RSSI, SQ_CLOSE_RSSI, SQ_OPEN_NOISE, SQ_CLOSE_NOISE, SQ_CLOSE_GLITCH, SQ_OPEN_GLITCH, SQ_VALUES };
+static uint8_t squelch_table[2][SQ_VALUES][10];
 static uint16_t battery_cal = 2000;
 static uint16_t af_gain;
 
@@ -222,6 +226,9 @@ void TIM3_IRQHandler(void)
 
 static void load_calibration(void)
 {
+    for (unsigned band = 0; band < 2u; band++)
+        for (unsigned i = 0; i < SQ_VALUES; i++)
+            flash_read(FLASH_CALIBRATION + 0x60u * band + 0x10u * i, squelch_table[band][i], 10);
     flash_read(FLASH_CALIBRATION + 0xD0u + 2u * 16u, power_table[0], 9);
     flash_read(FLASH_CALIBRATION + 0xD0u + 5u * 16u, power_table[1], 9);
     uint16_t v;
@@ -308,6 +315,31 @@ static void write_extra(unsigned which)
         bk_write(extra[which].reg[i], extra[which].value[i]);
 }
 
+/* The squelch of the chip. It opens when signal, noise and glitches all are on the good side of what the
+ * factory has set, as in the original firmware. The level alone says little: the noise at the antenna
+ * may be stronger than a good signal elsewhere. */
+static void squelch_setup(void)
+{
+    unsigned level = settings.squelch;
+    uint8_t v[SQ_VALUES];
+    for (unsigned i = 0; i < SQ_VALUES; i++)
+        v[i] = squelch_table[settings.frequency < VHF_UHF][i][level];
+    if (v[SQ_OPEN_RSSI] == 0u || v[SQ_OPEN_RSSI] == 0xFFu || v[SQ_CLOSE_RSSI] > v[SQ_OPEN_RSSI] ||
+        v[SQ_OPEN_NOISE] == 0u || v[SQ_CLOSE_NOISE] > 127u || v[SQ_OPEN_NOISE] > v[SQ_CLOSE_NOISE] ||
+        v[SQ_OPEN_GLITCH] == 0u || v[SQ_CLOSE_GLITCH] == 0u) {
+        /* no calibration: something that works */
+        v[SQ_OPEN_RSSI] = (uint8_t)(50u + 5u * level);
+        v[SQ_CLOSE_RSSI] = (uint8_t)(v[SQ_OPEN_RSSI] - 6u);
+        v[SQ_OPEN_NOISE] = (uint8_t)(64u - 4u * level);
+        v[SQ_CLOSE_NOISE] = (uint8_t)(v[SQ_OPEN_NOISE] + 5u);
+        v[SQ_OPEN_GLITCH] = v[SQ_CLOSE_GLITCH] = (uint8_t)(100u - 9u * level);
+    }
+    bk_write(0x4D, (uint16_t)(0xA000u | v[SQ_CLOSE_GLITCH]));
+    bk_write(0x4E, (uint16_t)(0x6C00u | v[SQ_OPEN_GLITCH])); /* with the delays of the original */
+    bk_write(0x4F, (uint16_t)(v[SQ_CLOSE_NOISE] << 8 | v[SQ_OPEN_NOISE]));
+    bk_write(0x78, (uint16_t)(v[SQ_OPEN_RSSI] << 8 | v[SQ_CLOSE_RSSI]));
+}
+
 static void rx_setup(void)
 {
     bool fm = settings.mode == MODE_FM, fsk = settings.mode == MODE_FSK;
@@ -344,6 +376,8 @@ static void rx_setup(void)
     /* FSK: a fixed gain of the receiver, its highest. While the chip turns it down after a strong signal
      * has come, up to 25 ms long, each step disturbs a bit. */
     bk_write(0x7E, fsk ? 0xB03E : 0x303E);
+    if (fm)
+        squelch_setup();
     write_extra(3);
     bk_write(0x30, 0);
     bk_write(0x30, 0xBFF1);
@@ -424,8 +458,7 @@ void radio_skip(void)
 
 static void squelch(void)
 {
-    int open = -128 + 4 * settings.squelch;
-    bool on = settings.squelch == 0 || rssi >= open || (dcd && rssi >= open - 3);
+    bool on = settings.squelch == 0 || (bk_read(0x0C) & 2u);
     if (on != dcd) {
         set_dcd(on);
         if (on)
@@ -880,6 +913,16 @@ unsigned port_test(const uint8_t *c, unsigned n, uint8_t *a)
         for (unsigned i = 0; i < steps; i++)
             *o++ = step_level[i];
         break;
+    case 0x76: /* reads registers of the chip */
+        if (n < 2u || n > 9u || state != RX)
+            return 0;
+        for (unsigned i = 1; i < n; i++) {
+            uint16_t v = bk_read(c[i] & 0x7Fu);
+            *o++ = c[i] & 0x7Fu;
+            *o++ = (uint8_t)(v >> 8);
+            *o++ = (uint8_t)v;
+        }
+        break;
     default:
         return 0;
     }
@@ -968,12 +1011,14 @@ void radio_poll(uint32_t ms)
     if (ms - rssi_at >= 50u) {
         rssi_at = ms;
         rssi = bk_rssi_dbm();
-        if (settings.mode == MODE_FM)
-            squelch();
     }
-    if (settings.mode != MODE_FM)
-        demodulate();
     bool fm = settings.mode == MODE_FM;
+    if (!fm) {
+        demodulate();
+    } else if (ms - squelch_at >= 10u) {
+        squelch_at = ms;
+        squelch();
+    }
     bool data = !txq_empty() || calibrate;
     if (ms - battery_at >= 2000u) {
         battery_at = ms;

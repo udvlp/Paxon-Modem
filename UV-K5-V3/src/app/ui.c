@@ -167,7 +167,7 @@ static void change(unsigned i, int d)
     }
     settings_changed();
     /* The rest does not concern the receiver: a frame on its way is not lost by it. */
-    if (i == M_MODE || i == M_WIDTH)
+    if (i == M_MODE || i == M_WIDTH || (i == M_SQUELCH && settings.mode == MODE_FM))
         radio_apply();
     else if (i == M_SPEAKER)
         radio_speaker();

@@ -61,7 +61,7 @@ Alle Zahlen mit dem höchsten Byte zuerst.
 | `03` Leistung | ein Byte | keine |
 | `10` Zustand | – | ungefragt alle 500 ms: S-Wert 0–63 (−125 bis −50 dBm), Mitte `80`, Pegel |
 | `20` Frequenz in Hz | leer: Frage; sonst Empfang (32 Bit, Hz), Ablage (32 Bit mit Vorzeichen, Hz) | dieselbe Form |
-| `21` Version | – | Text, `UV-K5-V3 6PACK 1.3` |
+| `21` Version | – | Text, `UV-K5-V3 6PACK 1.4` |
 
 `20` und `21` sind **eigene Erweiterungen**, die der PR430 nicht kennt: Das Kommando `01` kann 2 m
 nicht ausdrücken. Paxon NT benutzt `20` in der Version **nach 4.0.4045**: Es fragt damit, wenn in den
@@ -91,6 +91,7 @@ Gerät wird so zum Messempfänger. Paxon benutzt sie nicht. Alles gilt bis zum A
 | `73` Auslesen | Anfang (16 Bit, in Bytes) | Anfang, bis zu 240 Bytes: 12 Bit je Abtastwert bei 38,4 kHz, zwei in drei Bytes, der erste in den unteren Bits |
 | `74` Takt | – | gemessene Prozessortakte je Bit mit 9600 Baud (32 Bit, 16.16; 0: noch nicht), dann `RCC_CR`, `RCC_CFGR`, `RCC_PLLCFGR` |
 | `75` Flanke | leer: Frage; sonst Zahl der Stufen (0–4) an einem Wechsel der Leitung, Prozessortakte von einer zur nächsten (16 Bit; zusammen höchstens 2500), dann je Stufe, wie viel Prozent des Weges sie ausmacht. Ab Werk 3, 625, 20, 50, 80 | dieselbe Form, was jetzt gilt |
+| `76` Register lesen | 1 bis 8 Register, **keine Antwort** beim Senden. Für den Squelch: `67` Pegel (0,5 dB über −160 dBm), `65` Rauschen (Bits 0–6), `63` Störspitzen (Bits 0–7), `0C` Bit 1 offen | je Register seine Nummer und der Wert (16 Bit) |
 
 ## Kalibrierung sichern und zurückspielen
 

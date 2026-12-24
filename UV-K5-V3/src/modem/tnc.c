@@ -208,7 +208,7 @@ static void command(const uint8_t *c, unsigned n)
         break;
     }
 #ifdef MEASUREMENTS
-    case 0x70: case 0x71: case 0x72: case 0x73: case 0x74: case 0x75: {
+    case 0x70: case 0x71: case 0x72: case 0x73: case 0x74: case 0x75: case 0x76: {
         static uint8_t a[TEST_ANSWER];
         unsigned k = port_test(c, n, a);
         if (k)

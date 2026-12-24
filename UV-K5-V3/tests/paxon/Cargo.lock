@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "ax25"
-version = "4.0.4049"
+version = "4.0.4050"
 dependencies = [
  "paxtypes",
  "serde",
@@ -68,11 +68,11 @@ checksum = "773648b94d0e5d620f64f280777445740e61fe701025087ec8b57f45c791888b"
 
 [[package]]
 name = "cp1252"
-version = "4.0.4049"
+version = "4.0.4050"
 
 [[package]]
 name = "devices"
-version = "4.0.4049"
+version = "4.0.4050"
 dependencies = [
  "ax25",
  "cp1252",
@@ -98,7 +98,7 @@ checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
 name = "flexnet-api"
-version = "4.0.4049"
+version = "4.0.4050"
 dependencies = [
  "libloading",
  "windows-sys 0.61.2",
@@ -179,7 +179,7 @@ dependencies = [
 
 [[package]]
 name = "paxtypes"
-version = "4.0.4049"
+version = "4.0.4050"
 dependencies = [
  "serde",
 ]
@@ -201,7 +201,7 @@ dependencies = [
 
 [[package]]
 name = "pxtext"
-version = "4.0.4049"
+version = "4.0.4050"
 dependencies = [
  "cp1252",
 ]
@@ -287,11 +287,11 @@ dependencies = [
 
 [[package]]
 name = "soundcard"
-version = "4.0.4049"
+version = "4.0.4050"
 
 [[package]]
 name = "soundmodem"
-version = "4.0.4049"
+version = "4.0.4050"
 
 [[package]]
 name = "syn"
