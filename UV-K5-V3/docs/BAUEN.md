@@ -63,16 +63,16 @@ Richtungen zusammen.
 
 | Daten je Frame | TXDELAY | angekommen |
 |---|---|---|
-| 20 Bytes | 120 ms | 1000 von 1000 |
-| 250 Bytes | 120 ms | 200 von 200 |
-| 20 Bytes | 10, 40, 50, 60, 80 und 100 ms | je 200 von 200 |
-| 20 Bytes, direkt nach 1200 Baud | 60 ms | 398 von 400, es fehlte je Richtung der erste |
-| 20 Bytes, aufgezeichnet | 50 ms | 598 von 600 |
+| 20 Bytes, aufgezeichnet | 50 ms | 1200 von 1200 |
+| 20 Bytes | 60 ms | 1200 von 1200 |
+| 250 Bytes | 60 ms | 400 von 400 |
+| 20 Bytes, je einer direkt nach 1200 Baud | 60 ms | 30 von 30 |
+| 20 Bytes, die ersten nach dem Einschalten | 60 ms | 10 von 10 |
 
-Gemessen ist das mit einem Stand kurz vor der Veröffentlichung. Beide Arten von Verlusten sind geklärt und behoben (unten,
-„Generatoren auf null“ und „Entscheider“). Mit der fertigen Version 1.3 und 60 ms kamen an: der erste Frame nach dem
-Einschalten in beiden Richtungen, danach 8 von 8, und direkt nach 1200 Baud 20 von 20. Eine große Zählung damit steht noch
-aus, vor allem bei 50 ms. Unter 38 ms wird TXDELAY nie: Darum ist 10 ms tatsächlich 38.
+Ein Stand kurz vor der Veröffentlichung verlor noch einzelne: 2 von 600 mit 50 ms, und direkt nach 1200 Baud je Richtung den
+ersten. Beides ist geklärt und behoben (unten, „Entscheider“ und „Generatoren auf null“). Mit ihm sind auch die übrigen
+TXDELAY gemessen: 10, 40, 80 und 100 ms je 200 von 200, 120 ms 1000 von 1000, mit 250 Bytes 200 von 200. Unter 38 ms wird
+TXDELAY nie: Darum ist 10 ms tatsächlich 38.
 
 Was dafür nötig war:
 
@@ -119,8 +119,8 @@ Nebenaussendungen, der Betrieb mit anderen Gegenstationen und 2 m.
 ## Messwerte mit 1200 Baud
 
 Gleicher Aufbau, AFSK 1200, 20 Bytes je Frame. Mit TXDELAY 10, 60, 80, 100, 150, 200 und 300 ms kamen je Richtung
-50 von 50 Frames an (10 ms ist tatsächlich 54). Mit abgeschalteter Frequenznachführung und 60 ms waren es 300 von 300,
-mit 250 Bytes 80 von 80.
+50 von 50 Frames an (10 ms ist tatsächlich 54). Mit der fertigen Version 1.3 und 60 ms waren es in beiden
+Richtungen zusammen 400 von 400, mit 250 Bytes 100 von 100.
 
 - **Frequenznachführung:** Bis Version 1.2 war die AFC des Funkchips eingeschaltet (`REG_73`, Bit 4 schaltet sie ab).
   Ohne Signal läuft sie im Rauschen davon und kommt während eines Frames nicht zurück: Nach 2 s Pause ging der
