@@ -75,7 +75,7 @@ und Frequenz nicht.
 `Mode` auf FM, `Shift` wie am Relais, dazu was es zum Öffnen braucht:
 
 - **CTCSS:** den Ton im Menü wählen; er wird bei jedem Sprechen mitgesendet. Beim Empfang wertet das
-  Gerät keinen Ton aus, die Rauschsperre öffnet nach der Feldstärke. DCS gibt es nicht.
+  Gerät keinen Ton aus, die Rauschsperre öffnet nach Pegel und Rauschen. DCS gibt es nicht.
 - **1750 Hz:** Seitentaste 2 etwa eine Sekunde halten, dann mit der PTT sprechen. Geht auch, während die
   PTT gedrückt ist; das Mikrofon ist so lange aus. Die Tastensperre sperrt den Rufton, nicht die PTT.
 

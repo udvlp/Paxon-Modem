@@ -242,8 +242,9 @@ static bool hand_over(void)
 static void end_of_frame(void)
 {
     if (t.overflow) {
-        /* too long for the air: the host must not wait for it */
-        tnc_sent(false);
+        /* too long for the air: the host must not wait for it; a command it does not wait for */
+        if (t.cooked[0] <= LEAD_MAX_TX)
+            tnc_sent(false);
         return;
     }
     uint8_t sum = 0;

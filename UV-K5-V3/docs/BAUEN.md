@@ -149,7 +149,8 @@ Vom 24.12.2026, Version 1.4, dieselben zwei Geräte in FM mit 25 kHz. Bis Versio
 - **Mit Signal** (AFSK, 438,100 MHz, kleinste Leistung, je Stufe und Richtung ein Frame von 2 s) öffnete er nach 16 bis 80 ms,
   blieb ohne Aussetzer offen und war 20 bis 68 ms nach dem Ende wieder zu.
 
-Nicht gemessen ist, ab welcher Feldstärke er bei einem schwachen Signal öffnet.
+Nicht gemessen ist, ab welcher Feldstärke er bei einem schwachen Signal öffnet. Seit Version 1.5 schließt er mit der
+längeren Verzögerung aus DualTachyons Treiber (`REG_4E` = `6Fxx` statt `6Cxx`); damit ist noch nicht gemessen.
 
 ## Kalibrierung sichern und zurückspielen
 

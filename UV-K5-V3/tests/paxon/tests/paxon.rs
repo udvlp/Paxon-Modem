@@ -172,6 +172,18 @@ fn calibration_at_any_time() {
     }
 }
 
+/// A frame too long for the air is reported as not sent. A command of that length is no frame the host
+/// waits for: nothing is reported.
+#[test]
+fn too_long() {
+    // one setup at a time: it holds the lock of the simulation
+    let answer = |bytes: &[u8]| pr430(Radio::default(), 438_300_000, MODE_AFSK).script(&[(10, bytes)], 100);
+    let out = answer(&devices::sixpack::encode(0, 25, &[0x55; 450]));
+    assert!(out.windows(2).any(|w| w == [0x48, 0xA0]), "{out:02x?}");
+    let out = answer(&devices::pr430::command(&[0x33; 450]));
+    assert!(!out.iter().any(|b| *b == 0x48 || b & 0xE0 == 0xA0), "{out:02x?}");
+}
+
 /// The bytes at their times, ms; whether a calibration has started (it ends with E0).
 fn calibrates(bytes: &[(u32, &[u8])]) -> bool {
     let mut s = pr430(Radio::default(), 438_300_000, MODE_AFSK);

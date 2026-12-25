@@ -61,7 +61,7 @@ Alle Zahlen mit dem höchsten Byte zuerst.
 | `03` Leistung | ein Byte | keine |
 | `10` Zustand | – | ungefragt alle 500 ms: S-Wert 0–63 (−125 bis −50 dBm), Mitte `80`, Pegel |
 | `20` Frequenz in Hz | leer: Frage; sonst Empfang (32 Bit, Hz), Ablage (32 Bit mit Vorzeichen, Hz) | dieselbe Form |
-| `21` Version | – | Text, `UV-K5-V3 6PACK 1.4` |
+| `21` Version | – | Text, `UV-K5-V3 6PACK 1.5` |
 
 `20` und `21` sind **eigene Erweiterungen**, die der PR430 nicht kennt: Das Kommando `01` kann 2 m
 nicht ausdrücken. Paxon NT benutzt `20` in der Version **nach 4.0.4045**: Es fragt damit, wenn in den

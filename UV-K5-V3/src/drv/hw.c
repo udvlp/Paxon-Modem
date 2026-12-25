@@ -167,10 +167,15 @@ uint16_t adc_battery(bool sampling)
 
 void watchdog_start(void)
 {
+    /* Started first, then the values, then the wait until it has taken them over: the usual order for
+     * this kind of watchdog. Whether it keeps values written before the start has not been measured;
+     * without them it would run with 0.5 s. */
+    IWDG->KR = 0xCCCCu;
     IWDG->KR = 0x5555u;
     IWDG->PR = 3u;     /* 32768 Hz / 32 */
     IWDG->RLR = 2047u; /* 2 s */
-    IWDG->KR = 0xCCCCu;
+    for (uint32_t from = ms_ticks; IWDG->SR && ms_ticks - from < 50u;) {
+    }
     IWDG->KR = 0xAAAAu;
 }
 

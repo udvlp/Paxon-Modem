@@ -259,7 +259,7 @@ static void draw_main(void)
 
     if (!radio_sending()) {
         int r = radio_rssi();
-        int bar = clamp((r + 130) * 80 / 80, 0, 80);
+        int bar = clamp(r + 130, 0, 80); /* -130 to -50 dBm */
         lcd_bar(0, 7, 82, (unsigned)bar);
         put_num(s, r, 1, 0);
         lcd_text(86, 7, s);

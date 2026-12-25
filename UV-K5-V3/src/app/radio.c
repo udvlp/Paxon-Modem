@@ -335,7 +335,7 @@ static void squelch_setup(void)
         v[SQ_OPEN_GLITCH] = v[SQ_CLOSE_GLITCH] = (uint8_t)(100u - 9u * level);
     }
     bk_write(0x4D, (uint16_t)(0xA000u | v[SQ_CLOSE_GLITCH]));
-    bk_write(0x4E, (uint16_t)(0x6C00u | v[SQ_OPEN_GLITCH])); /* with the delays of the original */
+    bk_write(0x4E, (uint16_t)(0x6F00u | v[SQ_OPEN_GLITCH])); /* with the delays of the original */
     bk_write(0x4F, (uint16_t)(v[SQ_CLOSE_NOISE] << 8 | v[SQ_OPEN_NOISE]));
     bk_write(0x78, (uint16_t)(v[SQ_OPEN_RSSI] << 8 | v[SQ_CLOSE_RSSI]));
 }

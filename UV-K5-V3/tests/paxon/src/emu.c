@@ -41,6 +41,9 @@ static char err[256];
 static uint32_t min_sp, max_round, max_tim_isr, max_bias;
 static uint64_t last_feed, isr_start, isr_cycles, isr_since;
 static bool fed;
+/* the watchdog: runs, takes values, and until when it is busy taking them over */
+static bool wdg_on, wdg_open;
+static uint64_t wdg_busy;
 static bool asleep, reset_wanted;
 static uint64_t slept, slept_since;
 
@@ -674,6 +677,7 @@ static uint32_t io_read(uint32_t a, unsigned size)
         return v; /* 16 bits have only OUT_COUNT, always below 256, and the number of the frame */
     }
     switch (a & ~3u) {
+    case IWDG + 0x0C: return cyc < wdg_busy ? 3 : 0; /* PVU, RVU */
     case ADC1: return adc_new && cyc >= adc_at ? 2 : 0; /* EOC */
     case ADC1 + 0x08: return A(ADC1 + 0x08) & ~4u;
     case ADC1 + 0x50:
@@ -785,11 +789,30 @@ static void io_write(uint32_t a, uint32_t v, unsigned size)
         if (a == TIM3 + 0x10)
             pending &= ~(1u << 16);
         tim_update();
+    } else if (a == IWDG && v == 0xCCCC) {
+        wdg_on = true;
+        wdg_open = false;
+        last_feed = cyc;
+    } else if (a == IWDG && v == 0x5555) {
+        wdg_open = true;
+    } else if (a == IWDG + 4 || a == IWDG + 8) {
+        /* a real one may not keep what it gets while it stands still */
+        if (!wdg_on || !wdg_open)
+            fail("watchdog: value %x before it runs and is open", v);
+        wdg_busy = cyc + 5u * 32u * (HZ / 32768u);
     } else if (a == IWDG && v == 0xAAAA) {
-        uint32_t gap = (uint32_t)(cyc - last_feed);
+        uint64_t gap = cyc - last_feed;
+        /* 4096 * 4 / 32768 s after the reset */
+        uint64_t limit = wdg_busy ? (uint64_t)(A(IWDG + 8) + 1u) * (4u << (A(IWDG + 4) & 7u)) * (HZ / 32768u)
+                                  : HZ / 2u;
+        if (cyc < wdg_busy)
+            fail("watchdog: fed before it has taken the new values");
+        if (wdg_on && gap > limit)
+            fail("watchdog: not fed for %u ms", (unsigned)(gap / (HZ / 1000u)));
         if (fed && gap > max_round)
-            max_round = gap;
+            max_round = (uint32_t)gap;
         fed = true;
+        wdg_open = false;
         last_feed = cyc;
     }
 }
@@ -1235,6 +1258,8 @@ static void cpu_reset(void)
     n_f = z_f = c_f = v_f = 0;
     nor_n = 0;
     fed = asleep = reset_wanted = false;
+    wdg_on = wdg_open = false;
+    wdg_busy = 0;
     r[13] = load(0x08002800u, 4);
     r[15] = load(0x08002804u, 4) & ~1u;
 }
