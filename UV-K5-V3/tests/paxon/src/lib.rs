@@ -41,6 +41,8 @@ unsafe extern "C" {
     fn emu_calibration_open();
     fn emu_squelch(level: i32, noise: i32);
     fn emu_keyed() -> i32;
+    fn emu_speaker() -> i32;
+    fn emu_flashlight() -> i32;
     fn emu_lcd(to: *mut u8);
     fn emu_stat(i: i32) -> u32;
     fn emu_stat_reset();
@@ -368,6 +370,12 @@ impl<P: Protocol> Setup<P> {
     }
     pub fn keyed(&self) -> bool {
         unsafe { emu_keyed() != 0 }
+    }
+    pub fn speaker(&self) -> bool {
+        unsafe { emu_speaker() != 0 }
+    }
+    pub fn flashlight(&self) -> bool {
+        unsafe { emu_flashlight() != 0 }
     }
     /// See `emu_stat`.
     pub fn stat(&self, i: i32) -> u32 {

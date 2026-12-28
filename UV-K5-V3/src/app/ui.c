@@ -5,7 +5,6 @@
 #include "ui.h"
 
 #include <stddef.h>
-#include <string.h>
 
 #include "hw.h"
 #include "keys.h"
@@ -23,19 +22,19 @@
 #define DIGITS   7u /* MHz with four decimals */
 
 static uint32_t now, key_at, draw_at, light_at, entry_at;
-static bool redraw, locked, light;
+static bool redraw, locked, light, flashlight;
 static char entry[DIGITS + 1];
 static uint8_t entered;
 
 /* -------------------------------------------------------------------- menu ---- */
 
 enum {
-    M_MODE, M_POWER, M_WIDTH, M_SHIFT, M_SPEAKER, M_SQUELCH, M_CTCSS, M_LEVEL, M_TWIST, M_FSK_TX,
-    M_FSK_DEV, M_LIGHT, M_COUNT
+    M_MODE, M_POWER, M_WIDTH, M_SHIFT, M_SPEAKER, M_SQUELCH, M_CTCSS, M_LEVEL, M_TWIST, M_FSK_DEV,
+    M_LIGHT, M_COUNT
 };
 static const char *const menu_name[M_COUNT] = {
     "Mode", "Power", "Bandwidth", "Shift", "Speaker", "Squelch (FM)", "CTCSS (FM)",
-    "AFSK level", "AFSK twist", "9600 TX", "9600 deviation", "Light",
+    "AFSK1k2 level", "AFSK1k2 twist", "FSK9k6 deviation", "Light",
 };
 static bool menu, editing;
 static uint8_t item;
@@ -94,9 +93,6 @@ static void value_text(unsigned i, char *o)
     case M_TWIST:
         put_str(put_num(o, settings.twist, 1, 0), " dB");
         break;
-    case M_FSK_TX:
-        put_str(o, settings.fsk_tx ? "On" : "Off");
-        break;
     case M_FSK_DEV:
         put_str(put_num(o, settings.fsk_dev * 10, 1, 3), " kHz");
         break;
@@ -154,9 +150,6 @@ static void change(unsigned i, int d)
         break;
     case M_TWIST:
         settings.twist = (int8_t)clamp(settings.twist + d, -6, 6);
-        break;
-    case M_FSK_TX:
-        settings.fsk_tx = !settings.fsk_tx;
         break;
     case M_FSK_DEV:
         settings.fsk_dev = (uint16_t)clamp(settings.fsk_dev + 10 * d, 100, 400);
@@ -230,9 +223,8 @@ static void draw_main(void)
     lcd_text(86, 3, power_short[power_index()]);
 
     if (radio_sending()) {
-        const char *what = radio_calling() ? "CALL TONE" : "SENDING";
-        lcd_text(0, 4, what);
-        lcd_invert(0, 4, 7u * strlen(what) + 1u);
+        lcd_text(0, 4, "SENDING");
+        lcd_invert(0, 4, 7u * 7u + 1u);
     } else {
         const char *lock = radio_tx_lock();
         if (lock) {
@@ -311,6 +303,14 @@ static void key(uint8_t k)
     }
     if (locked || (k & KEY_LONG))
         return;
+    if (k == KEY_SIDE2) {
+        flashlight = !flashlight;
+        if (flashlight)
+            FLASHLIGHT_ON();
+        else
+            FLASHLIGHT_OFF();
+        return;
+    }
     if (menu) {
         int d = k == KEY_UP ? 1 : k == KEY_DOWN ? -1 : 0;
         if (k == KEY_MENU)
@@ -344,8 +344,6 @@ static void key(uint8_t k)
         /* to the next multiple of the step */
         uint32_t f = settings.frequency;
         set_frequency(k == KEY_UP ? (f / STEP_HZ + 1u) * STEP_HZ : (f - 1u) / STEP_HZ * STEP_HZ);
-    } else if (k == KEY_SIDE1) {
-        change(M_SPEAKER, 1);
     }
 }
 
@@ -357,7 +355,7 @@ void ui_init(void)
 
 void ui_poll(uint32_t ms)
 {
-    static bool was_sending, was_calling, was_dcd;
+    static bool was_sending, was_dcd;
     now = ms;
     /* first the keys: a whole picture takes up to 0.1 s, a short press would get lost */
     if (ms - key_at >= KEY_MS) {
@@ -365,8 +363,7 @@ void ui_poll(uint32_t ms)
         uint8_t k = keys_poll();
         if (k != KEY_NONE)
             key(k);
-        /* the lock protects from sending by mistake: the key is easy to press */
-        radio_call(!locked && keys_held() == KEY_SIDE2);
+        radio_monitor(!locked && keys_held() == KEY_SIDE1);
         if (entered && ms - entry_at >= ENTRY_MS) {
             entered = 0;
             redraw = true;
@@ -380,9 +377,8 @@ void ui_poll(uint32_t ms)
             else
                 BACKLIGHT_OFF();
         }
-        if (radio_sending() != was_sending || radio_calling() != was_calling) {
+        if (radio_sending() != was_sending) {
             was_sending = radio_sending();
-            was_calling = radio_calling();
             redraw = true;
         }
         if (radio_dcd() != was_dcd) {

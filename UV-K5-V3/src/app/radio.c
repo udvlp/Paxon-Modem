@@ -74,8 +74,7 @@ static const uint16_t turn_word[2] = {1291u + 363u, 3u * 1291u + 363u};
 static enum { RX, TX_SETTLE, TX_PA, TX_RAMP, TX_ON } state;
 static uint32_t now, state_at, tx_at, pause_at;
 static bool pausing, apply, calibrate, calibrating, dcd;
-static bool call;    /* FM: the key for the call tone is down */
-static bool calling; /* and the tone is what the transmitter sends */
+static bool monitor; /* the key that opens the squelch is down */
 static bool release; /* FM: sent for too long, first let go of the key */
 static bool ptt;     /* the key, free of bounces */
 static uint32_t ptt_at;
@@ -389,7 +388,7 @@ static void rx_setup(void)
     apply = false;
     if (!fm) {
         sampling_start();
-        if (settings.speaker)
+        if (settings.speaker || monitor)
             SPEAKER_ON();
     }
 }
@@ -458,7 +457,7 @@ void radio_skip(void)
 
 static void squelch(void)
 {
-    bool on = settings.squelch == 0 || (bk_read(0x0C) & 2u);
+    bool on = monitor || settings.squelch == 0 || (bk_read(0x0C) & 2u);
     if (on != dcd) {
         set_dcd(on);
         if (on)
@@ -493,19 +492,7 @@ const char *radio_tx_lock(void)
         return "LOW BATT.";
     if (battery > 890u)
         return "VOLTAGE";
-    if (settings.mode == MODE_FSK && !settings.fsk_tx)
-        return "9600";
     return NULL;
-}
-
-/* FM: the microphone or the tone generator, still muted. */
-static void fm_source(bool tone)
-{
-    calling = tone;
-    bk_write(0x50, 0xBB18);
-    bk_write(0x71, 18068); /* 1750 Hz * 10.32444 */
-    bk_write(0x70, tone ? 0xC200 : 0);
-    bk_write(0x30, tone ? 0xC3FA : 0xC1FE);
 }
 
 /* CTCSS below the speech. */
@@ -548,10 +535,7 @@ static void tx_setup(void)
     bk_write(0x72, 0);
     write_extra(2);
     bk_write(0x30, 0);
-    if (fm)
-        fm_source(call);
-    else
-        bk_write(0x30, 0xC3FA); /* without the microphone */
+    bk_write(0x30, fm ? 0xC1FE : 0xC3FA); /* with and without the microphone */
     write_extra(0);
     state = TX_SETTLE;
     state_at = tx_at = now;
@@ -687,14 +671,9 @@ static void tx_poll(void)
     if (tx_mode == MODE_FM) {
         if (now - state_at >= FM_LIMIT_MS) {
             release = true;
-        } else if (call || ptt) {
-            if (call != calling) {
-                fm_source(call);
-                bk_write(0x50, 0x3B18);
-            }
+        } else if (ptt) {
             return;
         }
-        calling = false;
     } else {
         if (calibrating && now - state_at >= CALIBRATE_MS)
             gen.calibrate = false;
@@ -941,19 +920,18 @@ void radio_speaker(void)
     /* otherwise rx_setup does it */
     if (state != RX || apply || settings.mode == MODE_FM)
         return;
-    if (settings.speaker)
+    if (settings.speaker || monitor)
         SPEAKER_ON();
     else
         SPEAKER_OFF();
 }
 
-void radio_call(bool on)
+void radio_monitor(bool on)
 {
-    call = on;
-}
-bool radio_calling(void)
-{
-    return calling;
+    if (on == monitor)
+        return;
+    monitor = on;
+    radio_speaker(); /* in FM squelch() does it */
 }
 
 bool radio_sending(void)
@@ -1025,8 +1003,7 @@ void radio_poll(uint32_t ms)
         measure_battery();
     }
 
-    bool key = ptt || call;
-    if (!key)
+    if (!ptt)
         release = false;
     if (data && (fm || radio_tx_lock())) {
         /* the host must not wait for them */
@@ -1046,6 +1023,6 @@ void radio_poll(uint32_t ms)
             return;
         pausing = false;
     }
-    if (data || (fm && key && !release && !radio_tx_lock()))
+    if (data || (fm && ptt && !release && !radio_tx_lock()))
         tx_setup();
 }

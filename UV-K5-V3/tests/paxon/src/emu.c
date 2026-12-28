@@ -336,7 +336,7 @@ static uint8_t nor_xfer(uint8_t v)
 /* --------------------------------------------------------------------- GPIO ---- */
 
 #define G(port, off) regs_g[((port) * 0x400 + (off)) / 4]
-enum { PA = 0, PB = 1, PF = 5 };
+enum { PA = 0, PB = 1, PC = 2, PF = 5 };
 static int key_col = -1, key_row;
 static bool ptt;
 
@@ -1473,6 +1473,9 @@ uint32_t emu_stat(int i)
     default: return u.naks;
     }
 }
+/* what lies at the speaker's amplifier (PA8) and the flashlight (PC13) */
+int emu_speaker(void) { return G(PA, 0x14) >> 8 & 1; }
+int emu_flashlight(void) { return G(PC, 0x14) >> 13 & 1; }
 void emu_stat_reset(void)
 {
     max_round = max_tim_isr = 0;

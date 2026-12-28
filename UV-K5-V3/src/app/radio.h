@@ -15,11 +15,10 @@ void radio_poll(uint32_t ms);
 void radio_apply(void);
 /* Only the speaker of the data modes changed: reception goes on. */
 void radio_speaker(void);
+/* Opens the squelch as long as `on`; with the data modes the speaker, if it is off. */
+void radio_monitor(bool on);
 
 bool radio_sending(void);
-/* FM: transmits the call tone of 1750 Hz as long as `on`. Call again and again. */
-void radio_call(bool on);
-bool radio_calling(void);
 /* A signal (data modes) or the squelch open (FM). */
 bool radio_dcd(void);
 /* Nothing is sent or received: the main loop may take some time for something else, */

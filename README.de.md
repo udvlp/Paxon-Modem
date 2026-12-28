@@ -16,7 +16,7 @@ Die beiden Geräte haben verschiedene Prozessoren; jede Firmware läuft nur auf 
 | Prozessor, Funkchip | PY32F071, BK4829 | DP32G030, BK4819 |
 | Anschluss an den PC | USB-C | serielles Programmierkabel an der Kenwood-Buchse |
 | AFSK 1200 | Empfang und Senden | Senden; Empfang mit Einschränkung (siehe unten) |
-| FSK 9600 (G3RUH) | Empfang und Senden; Senden ist ab Werk aus | nur mit Soundmodem am PC |
+| FSK 9600 (G3RUH) | Empfang und Senden | nur mit Soundmodem am PC |
 | FM-Sprechfunk | ja | ja |
 | Stand | am Gerät getestet (bis 1.4): AFSK 1200 auf 2 m und 70 cm, FSK 9600 auf 70 cm, Squelch in FM; alles andere nur im Emulator | noch auf keinem echten Gerät gelaufen, nur im Emulator |
 

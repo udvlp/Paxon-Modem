@@ -17,6 +17,8 @@
 #define BACKLIGHT_OFF() (GPIOF->BSRR = 1u << (8 + 16))
 #define SPEAKER_ON()    (GPIOA->BSRR = 1u << 8)
 #define SPEAKER_OFF()   (GPIOA->BSRR = 1u << (8 + 16))
+#define FLASHLIGHT_ON()  (GPIOC->BSRR = 1u << 13)
+#define FLASHLIGHT_OFF() (GPIOC->BSRR = 1u << (13 + 16))
 #define PTT_PRESSED()   (!(GPIOB->IDR & (1u << 10)))
 
 extern volatile uint32_t ms_ticks;

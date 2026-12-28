@@ -116,29 +116,12 @@ fn sends_afsk() {
     report(&s, "send AFSK");
 }
 
-/// 0 MODE ... 9 FSK transmitter: the menu, one step on.
-fn fsk_tx(s: &mut Setup<Pr430>) {
-    s.keys(&[Key::Menu]);
-    s.keys(&[Key::Down; 9]);
-    s.keys(&[Key::Menu]);
-    s.keys(&[Key::Up]);
-    s.run(300);
-    s.screen("menu");
-    s.keys(&[Key::Exit, Key::Exit]);
-}
-
-/// Off by default. 437.125 MHz: there the high half of the frequency changes within the deviation,
+/// With the settings of a new device. 437.125 MHz: there the high half of the frequency changes within the deviation,
 /// which used to matter.
 #[test]
 fn sends_fsk() {
     for hz in [438_300_000, 437_125_000, 144_837_500] {
         let mut s = start(on(hz, Mode::Fsk), Nor::Factory);
-        s.send(&[frame(b"locked")]);
-        s.run(500);
-        assert_eq!(s.paxon.pending(), (0, 0));
-        assert!(s.heard().is_empty());
-        s.screen("locked");
-        fsk_tx(&mut s);
         s.stat_reset();
         let f = frames(7, 250);
         s.send(&f);
@@ -149,12 +132,36 @@ fn sends_fsk() {
         assert_eq!(s.bk(0x70), 0);
         report(&s, "send FSK");
         assert!(s.stat(1) < 4700, "{} of 5000 cycles", s.stat(1));
-        // and off again: the menu remembers its line
-        s.keys(&[Key::Menu, Key::Menu, Key::Up, Key::Exit, Key::Exit]);
-        s.send(&[frame(b"locked")]);
-        s.run(500);
-        assert!(s.heard().is_empty());
     }
+}
+
+/// 0 Mode ... 9 FSK9k6 deviation: a step up, and the generators get louder.
+#[test]
+fn deviation_of_fsk_in_the_menu() {
+    let mut s = start(on(438_300_000, Mode::Fsk), Nor::Factory);
+    let mut loudest = |s: &mut Setup<Pr430>| {
+        s.send(&frames(1, 100));
+        let mut most = 0;
+        for _ in 0..1000 {
+            s.run(1);
+            let r = s.bk(0x70);
+            most = most.max(r >> 8 & 0x7F).max(r & 0x7F);
+        }
+        most
+    };
+    let before = loudest(&mut s);
+    s.keys(&[Key::Menu]);
+    s.keys(&[Key::Down; 9]);
+    s.run(300);
+    s.screen("menu");
+    s.keys(&[Key::Menu]);
+    s.keys(&[Key::Up; 5]);
+    s.run(300);
+    s.screen("menu-deviation");
+    s.keys(&[Key::Exit, Key::Exit]);
+    let after = loudest(&mut s);
+    println!("gain {before}, 0.5 kHz more: {after}");
+    assert!(before > 0 && after > before);
 }
 
 /// The time from switching the transmitter on to the frame. Shorter than the start of the transmitter
@@ -168,9 +175,6 @@ fn keeps_txdelay() {
             let paxon = Pr430::new(&params, on(438_300_000, mode)).with_seed(1);
             let mut s = Setup::image(paxon, Nor::Factory, true);
             s.run(3000);
-            if mode == Mode::Fsk {
-                fsk_tx(&mut s);
-            }
             let f = frames(1, 50);
             s.send(&f);
             let (mut wait, mut ms) = (0, 0);
@@ -199,7 +203,6 @@ fn sends_fsk_with_any_clock() {
     for off in [-0.009, 0.007] {
         let mut s = start(on(438_300_000, Mode::Fsk), Nor::Factory);
         s.clock(off, 0);
-        fsk_tx(&mut s);
         s.run(5000);
         let f = frames(7, 250);
         s.send(&f);
@@ -469,57 +472,73 @@ fn fm_with_ctcss() {
     assert_eq!((s.bk(0x51), s.bk(0x07)), (0x9040, 1827));
 }
 
-/// Side key 2: the call tone, alone and into the speech.
+/// Side key 1 opens the squelch as long as it is down, not when locked.
 #[test]
-fn fm_call_tone() {
+fn side_key_opens_the_squelch() {
     let mut s = start(on(145_600_000, Mode::Fm), Nor::Factory);
-    let tone = |s: &Setup<Pr430>| {
-        assert!(s.keyed());
-        assert_eq!((s.bk(0x71), s.bk(0x70), s.bk(0x50), s.bk(0x30)), (18068, 0xC200, 0x3B18, 0xC3FA));
-    };
-    let speech = |s: &Setup<Pr430>| {
-        assert!(s.keyed());
-        assert_eq!((s.bk(0x70), s.bk(0x50), s.bk(0x30)), (0, 0x3B18, 0xC1FE));
-    };
-    s.hold(Some(Key::Side2));
+    s.at_receiver(-120, 70);
+    s.run(500);
+    assert!(!s.speaker());
+    s.hold(Some(Key::Side1));
     s.run(200);
-    tone(&s);
-    s.run(400);
-    s.screen("call");
+    assert!(s.speaker() && !s.keyed());
+    s.run(3000);
+    assert!(s.speaker());
+    // speech in between; afterwards it is open again
     s.ptt(true);
-    s.run(100);
-    tone(&s);
-    s.hold(None);
-    s.run(100);
-    speech(&s);
-    s.hold(Some(Key::Side2));
-    s.run(100);
-    tone(&s);
+    s.run(200);
+    assert!(s.keyed() && !s.speaker());
     s.ptt(false);
+    s.run(200);
+    assert!(!s.keyed() && s.speaker());
     s.hold(None);
-    s.run(100);
-    assert!(!s.keyed());
-    assert_eq!((s.bk(0x70), s.bk(0x30)), (0, 0xBFF1));
-    // locked
+    s.run(200);
+    assert!(!s.speaker());
     s.key_for(Key::F, 1500);
-    s.hold(Some(Key::Side2));
+    s.hold(Some(Key::Side1));
     s.run(300);
-    assert!(!s.keyed());
+    assert!(!s.speaker());
 }
 
-/// Not with data, not outside of the band.
+/// With data it lets one hear the channel, and the frame on its way arrives; a speaker that is on stays on.
 #[test]
-fn no_call_tone_elsewhere() {
-    for (mode, keys) in [(Mode::Afsk, vec![]), (Mode::Fm, vec![Key::D4, Key::D4, Key::D6, Key::Menu])] {
-        let mut s = start(Radio { mode: Some(mode), ..Radio::default() }, Nor::Factory);
-        s.keys(&keys);
-        s.run(200);
-        s.hold(Some(Key::Side2));
-        for _ in 0..50 {
-            s.run(10);
-            assert!(!s.keyed());
-        }
-    }
+fn side_key_with_data() {
+    let mut s = start(afsk(), Nor::Factory);
+    s.air_mode(false, 1000.0);
+    let f = frame(&[7; 380]);
+    s.air_send(&f);
+    s.run(500);
+    assert!(!s.speaker());
+    s.hold(Some(Key::Side1));
+    s.run(200);
+    assert!(s.speaker());
+    s.hold(None);
+    s.run(200);
+    assert!(!s.speaker());
+    assert!(s.received.is_empty(), "the frame was too short for the test");
+    s.run(3000);
+    same(&s.received, &[f]);
+    s.keys(&[Key::Menu, Key::Down, Key::Down, Key::Down, Key::Down, Key::Menu, Key::Up, Key::Exit, Key::Exit]);
+    assert!(s.speaker());
+    s.keys(&[Key::Side1]);
+    assert!(s.speaker());
+}
+
+/// Side key 2: once on, once off, however long it is held; also in the menu, not when locked.
+#[test]
+fn side_key_switches_the_flashlight() {
+    let mut s = start(on(145_600_000, Mode::Fm), Nor::Factory);
+    assert!(!s.flashlight());
+    s.keys(&[Key::Side2]);
+    assert!(s.flashlight() && !s.keyed());
+    s.key_for(Key::Side2, 2000);
+    assert!(!s.flashlight());
+    s.keys(&[Key::Menu, Key::Side2]);
+    assert!(s.flashlight());
+    s.keys(&[Key::Exit]);
+    s.key_for(Key::F, 1500);
+    s.keys(&[Key::Side2]);
+    assert!(s.flashlight());
 }
 
 /// After three minutes the transmitter stays off until the key is let go.
@@ -728,7 +747,10 @@ fn receives_while_the_menu_is_used() {
     let f = frame(&[7; 380]);
     s.air_send(&f);
     s.run(500);
-    s.keys(&[Key::Side1, Key::Menu, Key::Down, Key::Down, Key::Down, Key::Menu, Key::Up]);
+    // item 4 is the speaker, item 3 the shift
+    s.keys(&[Key::Menu, Key::Down, Key::Down, Key::Down, Key::Down, Key::Menu, Key::Up, Key::Exit]);
+    assert!(s.speaker());
+    s.keys(&[Key::Up, Key::Menu, Key::Up]);
     assert!(s.received.is_empty(), "the frame was too short for the test");
     s.run(3000);
     same(&s.received, &[f]);

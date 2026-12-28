@@ -85,7 +85,7 @@ Gerät wird so zum Messempfänger. Paxon benutzt sie nicht. Alles gilt bis zum A
 
 | Kommando | Inhalt | Antwort |
 |---|---|---|
-| `70` FSK 9600 | leer: Frage; sonst Prozessortakte je Bit (32 Bit, 16.16; 0: gemessen), Verstärkung der Generatoren (0–127; 0: aus `9600 deviation`), Muster: statt des Frames wechselt die Leitung alle so viele Bits (0: Frame) | dieselbe Form, was jetzt gilt |
+| `70` FSK 9600 | leer: Frage; sonst Prozessortakte je Bit (32 Bit, 16.16; 0: gemessen), Verstärkung der Generatoren (0–127; 0: aus `FSK9k6 deviation`), Muster: statt des Frames wechselt die Leitung alle so viele Bits (0: Frame) | dieselbe Form, was jetzt gilt |
 | `71` Register | `00` beim Senden, `01` beim Empfang, jeweils nach dem Start des Chips mit `REG_30`; `02`, `03` ebenso davor; dann bis zu 8-mal Register und Wert (16 Bit), ohne: keine | `00` bis `03`, Anzahl; **keine** bei Register `00` und `30`–`3B` (Frequenz, Endstufe, Schalter) |
 | `72` Aufzeichnen | – | `01`: läuft, 71 ms ab jetzt; `00`: geht gerade nicht |
 | `73` Auslesen | Anfang (16 Bit, in Bytes) | Anfang, bis zu 240 Bytes: 12 Bit je Abtastwert bei 38,4 kHz, zwei in drei Bytes, der erste in den unteren Bits |
