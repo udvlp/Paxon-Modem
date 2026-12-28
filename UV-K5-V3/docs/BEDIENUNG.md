@@ -32,7 +32,7 @@ Die Texte auf dem Display sind englisch.
 | oben | Modus, Verbindung (`USB`: angesteckt und der PC wach, `HOST`: Paxon läuft), Akkuspannung |
 | darunter | `Paxon-Modem` und die Version der Firmware; bei Tastensperre `LOCKED` statt der Version |
 | groß | Empfangsfrequenz in MHz, daneben Ablage und Leistung (MIN, LOW, MID, HIGH) |
-| Mitte | `SENDING` (sendet) oder mit `TX OFF:`, warum der Sender gesperrt ist; sonst `LOST`, wenn seit dem Einschalten Frames verloren gingen (TX: nicht gesendet, RX: nicht zum PC gekommen oder Empfangspuffer übergelaufen) |
+| Mitte | `SENDING` (sendet), `CALL TONE` (Rufton) oder mit `TX OFF:`, warum der Sender gesperrt ist; sonst `LOST`, wenn seit dem Einschalten Frames verloren gingen (TX: nicht gesendet, RX: nicht zum PC gekommen oder Empfangspuffer übergelaufen) |
 | unter der Mitte | Zahl der empfangenen und gesendeten Frames, die letzten Rufzeichen; bei FM der CTCSS-Ton |
 | unten | Feldstärke in dBm, `RX` bei Signal |
 
@@ -49,6 +49,7 @@ LED grün: Signal. LED rot: Sender an.
 | Seitentaste 1 (oben) | öffnet den Squelch, solange sie gedrückt ist; mit AFSK und FSK schaltet sie so lange den Lautsprecher ein |
 | Seitentaste 2 (unten) | Taschenlampe ein/aus |
 | PTT | sendet Sprache, nur im Modus FM |
+| PTT und eine Seitentaste | sendet den Rufton 1750 Hz statt der Sprache, solange beide gedrückt sind |
 
 ## Menü
 
@@ -75,8 +76,8 @@ und Frequenz nicht.
 
 - **CTCSS:** den Ton im Menü wählen; er wird bei jedem Sprechen mitgesendet. Beim Empfang wertet das
   Gerät keinen Ton aus, die Rauschsperre öffnet nach Pegel und Rauschen. DCS gibt es nicht.
-
-Einen Rufton 1750 Hz gibt es nur bis Version 1.5.
+- **1750 Hz:** PTT drücken, dazu etwa eine Sekunde eine der beiden Seitentasten halten, dann sprechen. Das Mikrofon
+  ist so lange aus. Die Tastensperre sperrt den Rufton, nicht die PTT.
 
 Nach 3 Minuten endet eine Aussendung; weiter geht es erst, wenn die PTT losgelassen war.
 

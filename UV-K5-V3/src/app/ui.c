@@ -5,6 +5,7 @@
 #include "ui.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "hw.h"
 #include "keys.h"
@@ -223,8 +224,9 @@ static void draw_main(void)
     lcd_text(86, 3, power_short[power_index()]);
 
     if (radio_sending()) {
-        lcd_text(0, 4, "SENDING");
-        lcd_invert(0, 4, 7u * 7u + 1u);
+        const char *what = radio_calling() ? "CALL TONE" : "SENDING";
+        lcd_text(0, 4, what);
+        lcd_invert(0, 4, 7u * strlen(what) + 1u);
     } else {
         const char *lock = radio_tx_lock();
         if (lock) {
@@ -304,6 +306,8 @@ static void key(uint8_t k)
     if (locked || (k & KEY_LONG))
         return;
     if (k == KEY_SIDE2) {
+        if (radio_talking()) /* there it is the call tone */
+            return;
         flashlight = !flashlight;
         if (flashlight)
             FLASHLIGHT_ON();
@@ -355,7 +359,7 @@ void ui_init(void)
 
 void ui_poll(uint32_t ms)
 {
-    static bool was_sending, was_dcd;
+    static bool was_sending, was_calling, was_dcd;
     now = ms;
     /* first the keys: a whole picture takes up to 0.1 s, a short press would get lost */
     if (ms - key_at >= KEY_MS) {
@@ -363,7 +367,9 @@ void ui_poll(uint32_t ms)
         uint8_t k = keys_poll();
         if (k != KEY_NONE)
             key(k);
-        radio_monitor(!locked && keys_held() == KEY_SIDE1);
+        uint8_t held = locked ? KEY_NONE : keys_held();
+        radio_monitor(held == KEY_SIDE1);
+        radio_call(held == KEY_SIDE1 || held == KEY_SIDE2);
         if (entered && ms - entry_at >= ENTRY_MS) {
             entered = 0;
             redraw = true;
@@ -377,8 +383,9 @@ void ui_poll(uint32_t ms)
             else
                 BACKLIGHT_OFF();
         }
-        if (radio_sending() != was_sending) {
+        if (radio_sending() != was_sending || radio_calling() != was_calling) {
             was_sending = radio_sending();
+            was_calling = radio_calling();
             redraw = true;
         }
         if (radio_dcd() != was_dcd) {

@@ -98,9 +98,9 @@ Nichts davon ist bisher am Gerät geprüft. Reihenfolge, die am wenigsten riskie
 2. Verbindung: Paxon mit Gerätetyp PR430 am COM-Port des Kabels, `HOST` erscheint oben im Display. Bleibt es
    aus, eine andere `Baud rate` probieren (nur mit Gerätetyp 6PACK): Der Teiler für 57600 ist aus dem
    der Originalfirmware für 38400 abgeleitet.
-3. Empfang AFSK 1200, kurze und lange Frames, auch nach einigen Sekunden Pause. Beide Einstellungen von `AFSK RX`
+3. Empfang AFSK 1200, kurze und lange Frames, auch nach einigen Sekunden Pause. Beide Einstellungen von `AFSK1k2 RX`
    vergleichen.
-4. Senden AFSK 1200 an einem Dummyload, `Power` auf `Minimum`; Frequenz, Hub (`AFSK level`) und Leistung
+4. Senden AFSK 1200 an einem Dummyload, `Power` auf `Minimum`; Frequenz, Hub (`AFSK1k2 level`) und Leistung
    messen.
 5. Squelch in FM: ohne Signal auf allen Stufen von 1 bis 9 zu, mit Signal offen.
 6. FM am Dummyload: Hub von Sprache, Rufton, CTCSS und mit `Audio: Flat`.

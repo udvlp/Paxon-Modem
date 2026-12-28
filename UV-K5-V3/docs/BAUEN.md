@@ -198,7 +198,7 @@ Der Weg ist aus UV Studio und dem Aufbau des Flash abgeleitet und hier nicht an 
 Am echten Gerät getestet sind Flashen über USB-C, Anzeige, USB und AFSK 1200 auf 2 m (Empfang und
 Senden). Auf 70 cm gingen AFSK 1200 und FSK 9600 in beide Richtungen (Messwerte mit
 [9600](#messwerte-mit-9600-baud) und [1200 Baud](#messwerte-mit-1200-baud)). In FM ist der
-[Squelch](#messwerte-des-squelch) geprüft; Senden in FM (mit CTCSS) und das Setzen von 2 m aus Paxon
+[Squelch](#messwerte-des-squelch) geprüft; Senden in FM (mit CTCSS und Rufton) und das Setzen von 2 m aus Paxon
 liefen bisher nur im Emulator. Reihenfolge, die am wenigsten riskiert:
 
 1. Anzeige, Tasten, Akkuspannung (mit einem Messgerät vergleichen).
@@ -206,7 +206,7 @@ liefen bisher nur im Emulator. Reihenfolge, die am wenigsten riskiert:
 3. Empfang AFSK 1200, dann FSK 9600.
 4. Senden AFSK 1200 an einem Dummyload, `Power` auf `Minimum`; Frequenz, Hub (`AFSK1k2 level`) und Leistung
    messen.
-5. Sprechfunk FM am Dummyload: Hub von Sprache und CTCSS (üblich 0,3–0,7 kHz), Klang im Lautsprecher.
+5. Sprechfunk FM am Dummyload: Hub von Sprache, Rufton und CTCSS (üblich 0,3–0,7 kHz), Klang im Lautsprecher.
 6. Senden FSK 9600: [Hinweise](BEDIENUNG.md#senden-mit-9600-baud).
 
 ## Speicher

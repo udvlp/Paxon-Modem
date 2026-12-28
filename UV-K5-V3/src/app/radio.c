@@ -75,6 +75,8 @@ static enum { RX, TX_SETTLE, TX_PA, TX_RAMP, TX_ON } state;
 static uint32_t now, state_at, tx_at, pause_at;
 static bool pausing, apply, calibrate, calibrating, dcd;
 static bool monitor; /* the key that opens the squelch is down */
+static bool call;    /* FM: a key for the call tone is down */
+static bool calling; /* and the tone is what the transmitter sends */
 static bool release; /* FM: sent for too long, first let go of the key */
 static bool ptt;     /* the key, free of bounces */
 static uint32_t ptt_at;
@@ -495,6 +497,16 @@ const char *radio_tx_lock(void)
     return NULL;
 }
 
+/* FM: the microphone or the tone generator, still muted. */
+static void fm_source(bool tone)
+{
+    calling = tone;
+    bk_write(0x50, 0xBB18);
+    bk_write(0x71, 18068); /* 1750 Hz * 10.32444 */
+    bk_write(0x70, tone ? 0xC200 : 0);
+    bk_write(0x30, tone ? 0xC3FA : 0xC1FE);
+}
+
 /* CTCSS below the speech. */
 static void fm_ctcss(void)
 {
@@ -535,7 +547,10 @@ static void tx_setup(void)
     bk_write(0x72, 0);
     write_extra(2);
     bk_write(0x30, 0);
-    bk_write(0x30, fm ? 0xC1FE : 0xC3FA); /* with and without the microphone */
+    if (fm)
+        fm_source(call);
+    else
+        bk_write(0x30, 0xC3FA); /* without the microphone */
     write_extra(0);
     state = TX_SETTLE;
     state_at = tx_at = now;
@@ -672,8 +687,13 @@ static void tx_poll(void)
         if (now - state_at >= FM_LIMIT_MS) {
             release = true;
         } else if (ptt) {
+            if (call != calling) {
+                fm_source(call);
+                bk_write(0x50, 0x3B18);
+            }
             return;
         }
+        calling = false;
     } else {
         if (calibrating && now - state_at >= CALIBRATE_MS)
             gen.calibrate = false;
@@ -932,6 +952,19 @@ void radio_monitor(bool on)
         return;
     monitor = on;
     radio_speaker(); /* in FM squelch() does it */
+}
+
+void radio_call(bool on)
+{
+    call = on;
+}
+bool radio_calling(void)
+{
+    return calling;
+}
+bool radio_talking(void)
+{
+    return state != RX && tx_mode == MODE_FM;
 }
 
 bool radio_sending(void)

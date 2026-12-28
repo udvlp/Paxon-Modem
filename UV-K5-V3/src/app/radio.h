@@ -19,6 +19,11 @@ void radio_speaker(void);
 void radio_monitor(bool on);
 
 bool radio_sending(void);
+/* The same, but only FM. */
+bool radio_talking(void);
+/* FM: as long as `on`, the PTT key transmits the call tone of 1750 Hz instead of the microphone. */
+void radio_call(bool on);
+bool radio_calling(void);
 /* A signal (data modes) or the squelch open (FM). */
 bool radio_dcd(void);
 /* Nothing is sent or received: the main loop may take some time for something else, */

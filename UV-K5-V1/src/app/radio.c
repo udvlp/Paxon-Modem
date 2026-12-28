@@ -86,7 +86,8 @@ static uint16_t tone_reg[2], gain_reg[2];
 static enum { RX, TX_SETTLE, TX_PA, TX_RAMP, TX_ON } state;
 static uint32_t now, state_at, tx_at, pause_at;
 static bool pausing, apply, calibrate, calibrating, dcd;
-static bool call;    /* FM: the key for the call tone is down */
+static bool monitor; /* the key that opens the squelch is down */
+static bool call;    /* FM: a key for the call tone is down */
 static bool calling; /* and the tone is what the transmitter sends */
 static bool release; /* FM: sent for too long, first let go of the key */
 static bool ptt;     /* the key, free of bounces */
@@ -467,14 +468,14 @@ static void rx_setup(void)
     apply = false;
     if (!fm) {
         fsk_start();
-        if (settings.speaker)
+        if (settings.speaker || monitor)
             SPEAKER_ON();
     }
 }
 
 static void squelch(void)
 {
-    bool on = settings.squelch == 0 || (bk_read(0x0C) & 2u);
+    bool on = monitor || settings.squelch == 0 || (bk_read(0x0C) & 2u);
     set_dcd(on);
     /* a modem on the computer decides itself */
     if (on || flat())
@@ -675,7 +676,7 @@ static void tx_poll(void)
     if (tx_mode == MODE_FM) {
         if (now - state_at >= FM_LIMIT_MS) {
             release = true;
-        } else if (call || ptt) {
+        } else if (ptt) {
             if (call != calling) {
                 fm_source(call);
                 mute(false);
@@ -792,10 +793,18 @@ void radio_speaker(void)
     /* otherwise rx_setup does it */
     if (state != RX || apply || settings.mode == MODE_FM)
         return;
-    if (settings.speaker)
+    if (settings.speaker || monitor)
         SPEAKER_ON();
     else
         SPEAKER_OFF();
+}
+
+void radio_monitor(bool on)
+{
+    if (on == monitor)
+        return;
+    monitor = on;
+    radio_speaker(); /* in FM squelch() does it */
 }
 
 void radio_call(bool on)
@@ -805,6 +814,10 @@ void radio_call(bool on)
 bool radio_calling(void)
 {
     return calling;
+}
+bool radio_talking(void)
+{
+    return state != RX && tx_mode == MODE_FM;
 }
 
 bool radio_sending(void)
@@ -887,8 +900,7 @@ void radio_poll(uint32_t ms)
     }
 
     bool data = !txq_empty() || calibrate;
-    bool key = ptt || call;
-    if (!key)
+    if (!ptt)
         release = false;
     if (data && (fm || radio_tx_lock())) {
         /* the host must not wait for them */
@@ -908,6 +920,6 @@ void radio_poll(uint32_t ms)
             return;
         pausing = false;
     }
-    if (data || (fm && key && !release && !radio_tx_lock()))
+    if (data || (fm && ptt && !release && !radio_tx_lock()))
         tx_setup();
 }

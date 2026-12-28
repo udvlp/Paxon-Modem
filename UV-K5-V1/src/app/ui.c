@@ -23,7 +23,7 @@
 #define DIGITS   7u /* MHz with four decimals */
 
 static uint32_t now, key_at, draw_at, light_at, entry_at;
-static bool redraw, locked, light;
+static bool redraw, locked, light, flashlight;
 static char entry[DIGITS + 1];
 static uint8_t entered;
 
@@ -35,7 +35,8 @@ enum {
 };
 static const char *const menu_name[M_COUNT] = {
     "Mode", "Power", "Bandwidth", "Shift", "Speaker", "Squelch (FM)", "CTCSS (FM)",
-    "Audio (FM)", "Flat TX level", "AFSK level", "AFSK twist", "AFSK RX", "Baud rate", "Light",
+    "Audio (FM)", "Flat TX level", "AFSK1k2 level", "AFSK1k2 twist", "AFSK1k2 RX",
+    "Baud rate", "Light",
 };
 static bool menu, editing;
 static uint8_t item;
@@ -322,6 +323,16 @@ static void key(uint8_t k)
     }
     if (locked || (k & KEY_LONG))
         return;
+    if (k == KEY_SIDE2) {
+        if (radio_talking()) /* there it is the call tone */
+            return;
+        flashlight = !flashlight;
+        if (flashlight)
+            FLASHLIGHT_ON();
+        else
+            FLASHLIGHT_OFF();
+        return;
+    }
     if (menu) {
         int d = k == KEY_UP ? 1 : k == KEY_DOWN ? -1 : 0;
         if (k == KEY_MENU)
@@ -357,8 +368,6 @@ static void key(uint8_t k)
         /* to the next multiple of the step */
         uint32_t f = settings.frequency;
         set_frequency(k == KEY_UP ? (f / STEP_HZ + 1u) * STEP_HZ : (f - 1u) / STEP_HZ * STEP_HZ);
-    } else if (k == KEY_SIDE1) {
-        change(M_SPEAKER, 1);
     }
 }
 
@@ -378,8 +387,9 @@ void ui_poll(uint32_t ms)
         uint8_t k = keys_poll();
         if (k != KEY_NONE)
             key(k);
-        /* the lock protects from sending by mistake: the key is easy to press */
-        radio_call(!locked && keys_held() == KEY_SIDE2);
+        uint8_t held = locked ? KEY_NONE : keys_held();
+        radio_monitor(held == KEY_SIDE1);
+        radio_call(held == KEY_SIDE1 || held == KEY_SIDE2);
         if (entered && ms - entry_at >= ENTRY_MS) {
             entered = 0;
             redraw = true;

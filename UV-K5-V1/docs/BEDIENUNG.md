@@ -42,9 +42,9 @@ Oben steht `HOST`, sobald Paxon läuft; ein `USB` gibt es nicht. Mit ungefiltert
 | CTCSS (FM) | Off, 67.0–254.1 Hz | Unterton beim Senden |
 | Audio (FM) | Voice, Flat | `Flat`: ohne Filter, Rauschsperre immer offen, für ein Soundmodem am PC |
 | Flat TX level | 0–40 | Hub mit `Flat`, 0,75 dB je Stufe, 16 ab Werk |
-| AFSK level | 10–127 | Hub beim Senden, 66 ab Werk |
-| AFSK twist | −6 bis +6 dB | 2200 Hz gegenüber 1200 Hz |
-| AFSK RX | 2 samples, 1 sample | Abtastungen je Bit im Funkchip; `1 sample` nur zum Vergleich |
+| AFSK1k2 level | 10–127 | Hub beim Senden, 66 ab Werk |
+| AFSK1k2 twist | −6 bis +6 dB | 2200 Hz gegenüber 1200 Hz |
+| AFSK1k2 RX | 2 samples, 1 sample | Abtastungen je Bit im Funkchip; `1 sample` nur zum Vergleich |
 | Baud rate | 57600, 38400, 19200, 9600 | serielle Schnittstelle; gilt, sobald der Punkt verlassen wird |
 | Light | Off, 10 s, On | Beleuchtung |
 
@@ -70,5 +70,5 @@ Gegenüber der [Beschreibung des V3](../../UV-K5-V3/docs/PROTOKOLL.md):
 | volle Warteschlange | bremst nicht: Was in die 8192 Bytes nicht passt, wird sofort mit `48 A0` gemeldet |
 | `02` Modus | `80` (FSK 9600) wird nicht übernommen, die Antwort nennt den geltenden Modus |
 | `10` Zustand | Pegel immer 0, der Prozessor sieht das Audio nicht |
-| `21` Version | `UV-K5-V1 6PACK 1.5` |
+| `21` Version | `UV-K5-V1 6PACK 1.6` |
 | `70`–`76` Messbefehle | gibt es nicht |

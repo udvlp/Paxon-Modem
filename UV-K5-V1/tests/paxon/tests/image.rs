@@ -292,57 +292,129 @@ fn fm_with_ctcss() {
     assert_eq!((s.bk(0x51), s.bk(0x07)), (0x904A, 1827));
 }
 
-/// Side key 2: the call tone, alone and into the speech.
+/// Side key 1 opens the squelch as long as it is down, not when locked.
 #[test]
-fn fm_call_tone() {
+fn side_key_opens_the_squelch() {
     let mut s = start(on(145_600_000, Mode::Fm), Memory::Factory);
-    let tone = |s: &Setup<Pr430>| {
-        assert!(s.keyed());
-        assert_eq!((s.bk(0x71), s.bk(0x70), s.bk(0x50), s.bk(0x30)), (18068, 0xC200, 0x3B20, 0xC3FA));
-    };
-    let speech = |s: &Setup<Pr430>| {
-        assert!(s.keyed());
-        assert_eq!((s.bk(0x70), s.bk(0x50), s.bk(0x30)), (0, 0x3B20, 0xC1FE));
-    };
-    s.hold(Some(Key::Side2));
+    s.at_receiver(-120, 70);
+    s.run(500);
+    assert!(!s.speaker());
+    s.hold(Some(Key::Side1));
     s.run(200);
-    tone(&s);
-    s.run(400);
-    s.screen("call");
-    s.ptt(true);
-    s.run(100);
-    tone(&s);
+    assert!(s.speaker() && !s.keyed());
+    s.run(3000);
+    assert!(s.speaker());
     s.hold(None);
-    s.run(100);
-    speech(&s);
-    s.hold(Some(Key::Side2));
-    s.run(100);
-    tone(&s);
-    s.ptt(false);
-    s.hold(None);
-    s.run(100);
-    assert!(!s.keyed());
-    assert_eq!((s.bk(0x70), s.bk(0x30)), (0, 0xBFF1));
-    // locked
+    s.run(200);
+    assert!(!s.speaker());
     s.key_for(Key::F, 1500);
-    s.hold(Some(Key::Side2));
+    s.hold(Some(Key::Side1));
     s.run(300);
-    assert!(!s.keyed());
+    assert!(!s.speaker());
 }
 
-/// Not with data, not outside of the band.
+/// Either side key sends the call tone while the PTT key is down, and only then. The flashlight stays as it is.
 #[test]
-fn no_call_tone_elsewhere() {
-    for (mode, keys) in [(Mode::Afsk, vec![]), (Mode::Fm, vec![Key::D4, Key::D4, Key::D6, Key::Menu])] {
-        let mut s = start(Radio { mode: Some(mode), ..Radio::default() }, Memory::Factory);
-        s.keys(&keys);
+fn fm_call_tone() {
+    for side in [Key::Side1, Key::Side2] {
+        let mut s = start(on(145_600_000, Mode::Fm), Memory::Factory);
+        s.at_receiver(-120, 70);
+        let speech = |s: &Setup<Pr430>| {
+            assert!(s.keyed() && !s.speaker());
+            assert_eq!((s.bk(0x70), s.bk(0x50), s.bk(0x30)), (0, 0x3B20, 0xC1FE));
+        };
+        let tone = |s: &Setup<Pr430>| {
+            assert!(s.keyed() && !s.speaker());
+            assert_eq!((s.bk(0x71), s.bk(0x70), s.bk(0x50), s.bk(0x30)), (18068, 0xC200, 0x3B20, 0xC3FA));
+        };
+        s.ptt(true);
         s.run(200);
-        s.hold(Some(Key::Side2));
+        speech(&s);
+        for _ in 0..2 {
+            s.hold(Some(side));
+            s.run(400);
+            tone(&s);
+            s.screen("call");
+            s.hold(None);
+            s.run(100);
+            speech(&s);
+        }
+        // the PTT key ends it, whatever the other one does
+        s.hold(Some(side));
+        s.run(100);
+        tone(&s);
+        s.ptt(false);
+        s.run(200);
+        assert!(!s.keyed());
+        assert_eq!((s.bk(0x70), s.bk(0x30)), (0, 0xBFF1));
+        s.run(500);
+        assert!(!s.keyed());
+        s.hold(None);
+        s.run(200);
+        assert!(!s.flashlight() && !s.speaker());
+        // locked: speech only
+        s.key_for(Key::F, 1500);
+        s.ptt(true);
+        s.hold(Some(side));
+        s.run(300);
+        speech(&s);
+    }
+}
+
+/// With data the side keys never key the transmitter, not even together with the PTT key.
+#[test]
+fn no_call_tone_with_data() {
+    let mut s = start(on(438_300_000, Mode::Afsk), Memory::Factory);
+    s.ptt(true);
+    for side in [Key::Side1, Key::Side2] {
+        s.hold(Some(side));
         for _ in 0..50 {
             s.run(10);
             assert!(!s.keyed());
         }
+        s.hold(None);
+        s.run(100);
     }
+}
+
+/// With data it lets one hear the channel, and the frame on its way arrives; a speaker that is on stays on.
+#[test]
+fn side_key_with_data() {
+    let mut s = start(afsk(), Memory::Factory);
+    let f = frame(&[7; 380]);
+    s.air_send(&f);
+    s.run(500);
+    assert!(!s.speaker());
+    s.hold(Some(Key::Side1));
+    s.run(200);
+    assert!(s.speaker());
+    s.hold(None);
+    s.run(200);
+    assert!(!s.speaker());
+    assert!(s.received.is_empty(), "the frame was too short for the test");
+    s.run(3000);
+    same(&s.received, &[f]);
+    s.keys(&[Key::Menu, Key::Down, Key::Down, Key::Down, Key::Down, Key::Menu, Key::Up, Key::Exit, Key::Exit]);
+    assert!(s.speaker());
+    s.keys(&[Key::Side1]);
+    assert!(s.speaker());
+}
+
+/// Side key 2: once on, once off, however long it is held; also in the menu, not when locked.
+#[test]
+fn side_key_switches_the_flashlight() {
+    let mut s = start(on(145_600_000, Mode::Fm), Memory::Factory);
+    assert!(!s.flashlight());
+    s.keys(&[Key::Side2]);
+    assert!(s.flashlight() && !s.keyed());
+    s.key_for(Key::Side2, 2000);
+    assert!(!s.flashlight());
+    s.keys(&[Key::Menu, Key::Side2]);
+    assert!(s.flashlight());
+    s.keys(&[Key::Exit]);
+    s.key_for(Key::F, 1500);
+    s.keys(&[Key::Side2]);
+    assert!(s.flashlight());
 }
 
 /// After three minutes the transmitter stays off until the key is let go.
@@ -532,7 +604,10 @@ fn receives_while_the_menu_is_used() {
     let f = frame(&[7; 380]);
     s.air_send(&f);
     s.run(500);
-    s.keys(&[Key::Side1, Key::Menu, Key::Down, Key::Down, Key::Down, Key::Menu, Key::Up]);
+    // item 4 is the speaker, item 3 the shift
+    s.keys(&[Key::Menu, Key::Down, Key::Down, Key::Down, Key::Down, Key::Menu, Key::Up, Key::Exit]);
+    assert!(s.speaker());
+    s.keys(&[Key::Up, Key::Menu, Key::Up]);
     assert!(s.received.is_empty(), "the frame was too short for the test");
     s.run(3000);
     same(&s.received, &[f]);
@@ -934,7 +1009,7 @@ fn calibration_can_be_backed_up() {
     s.stat_reset();
     let (number, rest) = tool_answer(&after_6pack(s.tool(0x0514, &[1, 2, 3, 4], 100)));
     assert_eq!((number, rest.len()), (0x0515, 36));
-    assert_eq!(&rest[..16], b"UV-K5-V1 1.5\0\0\0\0");
+    assert_eq!(&rest[..16], b"UV-K5-V1 1.6\0\0\0\0");
     for (step, wait) in [(16u8, 20), (128, 60)] {
         for from in [(0u32, 0x2000u32, 0u32)] {
             for at in (from.0..from.1).step_by(step as usize) {

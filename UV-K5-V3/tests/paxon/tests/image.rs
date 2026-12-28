@@ -484,13 +484,6 @@ fn side_key_opens_the_squelch() {
     assert!(s.speaker() && !s.keyed());
     s.run(3000);
     assert!(s.speaker());
-    // speech in between; afterwards it is open again
-    s.ptt(true);
-    s.run(200);
-    assert!(s.keyed() && !s.speaker());
-    s.ptt(false);
-    s.run(200);
-    assert!(!s.keyed() && s.speaker());
     s.hold(None);
     s.run(200);
     assert!(!s.speaker());
@@ -498,6 +491,70 @@ fn side_key_opens_the_squelch() {
     s.hold(Some(Key::Side1));
     s.run(300);
     assert!(!s.speaker());
+}
+
+/// Either side key sends the call tone while the PTT key is down, and only then. The flashlight stays as it is.
+#[test]
+fn fm_call_tone() {
+    for side in [Key::Side1, Key::Side2] {
+        let mut s = start(on(145_600_000, Mode::Fm), Nor::Factory);
+        s.at_receiver(-120, 70);
+        let speech = |s: &Setup<Pr430>| {
+            assert!(s.keyed() && !s.speaker());
+            assert_eq!((s.bk(0x70), s.bk(0x50), s.bk(0x30)), (0, 0x3B18, 0xC1FE));
+        };
+        let tone = |s: &Setup<Pr430>| {
+            assert!(s.keyed() && !s.speaker());
+            assert_eq!((s.bk(0x71), s.bk(0x70), s.bk(0x50), s.bk(0x30)), (18068, 0xC200, 0x3B18, 0xC3FA));
+        };
+        s.ptt(true);
+        s.run(200);
+        speech(&s);
+        for _ in 0..2 {
+            s.hold(Some(side));
+            s.run(400);
+            tone(&s);
+            s.screen("call");
+            s.hold(None);
+            s.run(100);
+            speech(&s);
+        }
+        // the PTT key ends it, whatever the other one does
+        s.hold(Some(side));
+        s.run(100);
+        tone(&s);
+        s.ptt(false);
+        s.run(200);
+        assert!(!s.keyed());
+        assert_eq!((s.bk(0x70), s.bk(0x30)), (0, 0xBFF1));
+        s.run(500);
+        assert!(!s.keyed());
+        s.hold(None);
+        s.run(200);
+        assert!(!s.flashlight() && !s.speaker());
+        // locked: speech only
+        s.key_for(Key::F, 1500);
+        s.ptt(true);
+        s.hold(Some(side));
+        s.run(300);
+        speech(&s);
+    }
+}
+
+/// With data the side keys never key the transmitter, not even together with the PTT key.
+#[test]
+fn no_call_tone_with_data() {
+    let mut s = start(on(438_300_000, Mode::Afsk), Nor::Factory);
+    s.ptt(true);
+    for side in [Key::Side1, Key::Side2] {
+        s.hold(Some(side));
+        for _ in 0..50 {
+            s.run(10);
+            assert!(!s.keyed());
+        }
+        s.hold(None);
+        s.run(100);
+    }
 }
 
 /// With data it lets one hear the channel, and the frame on its way arrives; a speaker that is on stays on.
@@ -876,7 +933,7 @@ fn calibration_can_be_backed_up() {
     s.stat_reset();
     let (number, rest) = tool_answer(&after_6pack(s.tool(0x0514, &[1, 2, 3, 4], 100)));
     assert_eq!((number, rest.len()), (0x0515, 36));
-    assert_eq!(&rest[..16], b"UV-K5-V3 1.5\0\0\0\0");
+    assert_eq!(&rest[..16], b"UV-K5-V3 1.6\0\0\0\0");
     for (step, wait) in [(16u8, 20), (128, 60)] {
         for from in [(0x1E00u32, 0x2000u32, 0x10000u32), (0xB000, 0xB200, 0x10000)] {
             for at in (from.0..from.1).step_by(step as usize) {

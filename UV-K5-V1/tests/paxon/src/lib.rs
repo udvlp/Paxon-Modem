@@ -31,6 +31,7 @@ unsafe extern "C" {
     fn emu_air_only(f: u32);
     fn emu_crash(fault: i32);
     fn emu_speaker() -> i32;
+    fn emu_flashlight() -> i32;
     fn emu_eeprom(a: u32) -> u32;
     fn emu_set_eeprom(a: u32, v: u32);
     fn emu_calibration_open();
@@ -186,6 +187,9 @@ impl<P: Protocol> Setup<P> {
     }
     pub fn speaker(&self) -> bool {
         unsafe { emu_speaker() != 0 }
+    }
+    pub fn flashlight(&self) -> bool {
+        unsafe { emu_flashlight() != 0 }
     }
     pub fn eeprom(&self, a: u32) -> u8 {
         unsafe { emu_eeprom(a) as u8 }

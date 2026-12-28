@@ -1302,6 +1302,7 @@ void emu_squelch(int level, int noise)
 uint32_t emu_bk(uint32_t reg) { return bk[reg & 127]; }
 int emu_keyed(void) { return bk_keyed(); }
 int emu_speaker(void) { return (g_out[PC] & 0x10u) != 0; }
+int emu_flashlight(void) { return (g_out[PC] & 8u) != 0; }
 void emu_calibration_open(void) { eeprom_open = true; }
 void emu_set_eeprom(uint32_t a, uint32_t v) { eeprom[a & 0x1FFF] = (uint8_t)v; }
 uint32_t emu_eeprom(uint32_t a) { return eeprom[a & 0x1FFF]; }

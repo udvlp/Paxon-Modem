@@ -15,6 +15,8 @@
  * the lines as it finds them: it may come between the read and the write of these. */
 #define SPEAKER_ON()  (GPIOC->DATA |= 1u << 4)
 #define SPEAKER_OFF() (GPIOC->DATA &= ~(1u << 4))
+#define FLASHLIGHT_ON()  (GPIOC->DATA |= 1u << 3)
+#define FLASHLIGHT_OFF() (GPIOC->DATA &= ~(1u << 3))
 void backlight(bool on);
 
 extern volatile uint32_t ms_ticks;
