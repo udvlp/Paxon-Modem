@@ -20,7 +20,7 @@ add_library(vendor OBJECT
     vendor/ll/Src/py32f071_ll_rcc.c
     vendor/cherryusb/core/usbd_core.c
     vendor/cherryusb/class/cdc/usbd_cdc.c
-    vendor/cherryusb/port/usb_dc_py32.c
+    src/drv/usb_dc.c
 )
 target_include_directories(vendor SYSTEM PUBLIC
     vendor/cmsis/Device

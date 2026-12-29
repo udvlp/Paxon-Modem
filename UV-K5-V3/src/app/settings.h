@@ -14,7 +14,7 @@ typedef struct {
     uint32_t frequency; /* Hz, receive */
     int32_t shift;      /* Hz, transmit = receive + shift */
     uint16_t fsk_dev;   /* 10 Hz: deviation of FSK 9600 */
-    uint8_t mode;       /* MODE_FSK, MODE_AFSK, MODE_FM */
+    uint8_t mode;       /* MODE_... */
     uint8_t power;      /* 0..255 as the PR430 */
     uint8_t narrow;     /* 12.5 kHz */
     uint8_t speaker;    /* hear the data modes */
@@ -24,13 +24,15 @@ typedef struct {
     uint8_t unused;     /* up to 1.5: whether to send with FSK 9600 */
     uint8_t light;      /* LIGHT_... */
     uint8_t ctcss;      /* FM, sent: 0 none, else ctcss_tones[ctcss - 1] */
-    uint8_t reserved[4]; /* 0 */
+    uint8_t sound_level; /* 1..SOUND_LEVELS: deviation of the sound modem */
+    uint8_t reserved[3]; /* 0 */
 } settings_t;
 
 extern settings_t settings;
 
 #define CTCSS_TONES 50u
 extern const uint16_t ctcss_tones[CTCSS_TONES]; /* 0.1 Hz */
+#define SOUND_LEVELS 40u
 
 void settings_load(void);
 /* Saves some seconds later. */

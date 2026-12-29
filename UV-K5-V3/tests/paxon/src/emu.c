@@ -403,7 +403,9 @@ static struct {
     uint8_t addr;
     /* host */
     int step, phase;
-    uint64_t at;
+    uint32_t replugs;
+    uint32_t merged; /* the end of the data and of the status stage came as one interrupt */
+    uint64_t at, asked;
     uint8_t answer[512];
     uint32_t answer_n, want;
     bool ready, dtr;
@@ -532,8 +534,12 @@ static void usb_host(void)
             u.answer_n = 0;
             u.want = script[u.step].s[6];
             u.phase = 2;
+            u.asked = cyc;
             break;
         case 2:
+            /* A real host tries again after some seconds: here every request has to be answered. */
+            if (cyc - u.asked > HZ / 20)
+                fail("USB: %s not answered", script[u.step].name);
             if (u.ep0_csr & 0x20) {
                 fail("USB: %s refused", script[u.step].name);
                 break;
@@ -552,6 +558,7 @@ static void usb_host(void)
             }
             break;
         case 3: /* status stage done */
+            u.merged += u.int_in & 1;
             u.int_in |= 1;
             if (script[u.step].s[0] == 0x80) {
                 uint32_t n = script[u.step].s[3] == 2 ? u.answer[2] | u.answer[3] << 8 : u.answer[0];
@@ -660,6 +667,8 @@ static uint32_t io_read(uint32_t a, unsigned size)
             return st_ctrl;
         if (a == 0xE000E100u || a == 0xE000E180u)
             return enabled;
+        if (a == 0xE000E200u || a == 0xE000E280u)
+            return pending;
         if (a >= 0xE000E400u && a < 0xE000E420u) {
             uint32_t i = a - 0xE000E400u;
             return prio[i] | prio[i + 1] << 8 | prio[i + 2] << 16 | (uint32_t)prio[i + 3] << 24;
@@ -1375,7 +1384,8 @@ void emu_replug(int dtr)
     u.ready = false;
     u.step = u.phase = 0;
     u.dtr = dtr != 0;
-    u.at = cyc + HZ / 10;
+    /* each time 5 us later: at another point of the bits that the radio sends */
+    u.at = cyc + HZ / 10 + u.replugs++ * (HZ / 190000);
     u.ep0_csr = u.in1_csr = u.out2_csr = 0;
     u.ep0_n = u.in1_n = 0;
     u.to_r = u.to_w;
@@ -1458,7 +1468,8 @@ void emu_lcd(uint8_t *to)
 }
 /* 0 longest main loop round (us), 1 longest TIM3 interrupt (cycles), 2 stack used (bytes),
  * 3 highest PA bias, 4 flash writes, 5 shortest half clock at the BK4829 (ns), 6 share of the
- * interrupts (per mille), 7 NAKs, 8 share of the time asleep since emu_stat_reset (per mille) */
+ * interrupts (per mille), 7 NAKs, 8 share of the time asleep since emu_stat_reset (per mille),
+ * 9 USB requests with two events in one interrupt */
 uint32_t emu_stat(int i)
 {
     switch (i) {
@@ -1470,6 +1481,7 @@ uint32_t emu_stat(int i)
     case 5: return min_scl * 1000 / 48;
     case 6: return cyc ? (uint32_t)(isr_cycles * 1000 / cyc) : 0;
     case 8: return cyc > slept_since ? (uint32_t)(slept * 1000 / (cyc - slept_since)) : 0;
+    case 9: return u.merged;
     default: return u.naks;
     }
 }

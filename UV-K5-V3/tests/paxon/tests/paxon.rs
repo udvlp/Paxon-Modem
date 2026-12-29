@@ -145,12 +145,12 @@ fn pr430_calibration() {
     s.run(2500);
     s.calibrate(1);
     s.run(200);
-    assert_eq!(s.paxon.calibrating(), (3, true));
+    assert_eq!(s.calibrations(), (1, 0));
     s.calibrate(0);
     s.run(14_000);
-    assert_eq!(s.paxon.calibrating(), (0, true));
+    assert_eq!(s.calibrations(), (1, 0));
     s.run(1500);
-    assert_eq!(s.paxon.calibrating(), (0, false));
+    assert_eq!(s.calibrations(), (1, 1));
 }
 
 /// Both drivers start it at whatever point of their second the user asks for it.
@@ -236,10 +236,10 @@ fn sixpack_frames() {
     assert_eq!(s.received, frames);
     s.calibrate(1);
     s.run(200);
-    assert_eq!(s.paxon.calibrating(), (3, true));
+    assert_eq!(s.calibrations(), (1, 0));
     s.calibrate(0);
     s.run(15_500);
-    assert_eq!(s.paxon.calibrating(), (0, false));
+    assert_eq!(s.calibrations(), (1, 1));
     assert!(s.debug.iter().all(|d| d.contains("Kalibrierung")), "{:?}", s.debug);
     // the extension is not spoken to a host that does not use it
     assert!(!s.from_radio.windows(2).any(|w| w[0] == 0x40 && w[1] == 0xFE & 0x3F));

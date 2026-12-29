@@ -177,11 +177,11 @@ fn calibrates() {
     let mut s = start(on(438_300_000, Mode::Afsk), Memory::Factory);
     s.calibrate(1);
     s.run(500);
-    assert_eq!(s.paxon.calibrating(), (3, true));
+    assert_eq!(s.calibrations(), (1, 0));
     assert!(s.keyed());
     s.calibrate(0);
     s.run(16_000);
-    assert_eq!(s.paxon.calibrating(), (0, false));
+    assert_eq!(s.calibrations(), (1, 1));
     assert!(!s.keyed());
 }
 
@@ -694,11 +694,11 @@ fn menu(s: &mut Setup<Pr430>, n: usize, steps: i32) {
     s.screen(&format!("menu-{n}"));
     s.keys(&[Key::Exit, Key::Exit]);
 }
-const AUDIO: usize = 7;
-const FLAT_LEVEL: usize = 8;
-const AFSK_RX: usize = 11;
-const BAUD: usize = 12;
-const ITEMS: usize = 14;
+const CTCSS: usize = 6;
+const SOUND_LEVEL: usize = 7;
+const AFSK_RX: usize = 10;
+const BAUD: usize = 11;
+const ITEMS: usize = 13;
 
 /// One after the other with pauses, so that every one needs its own start of the receiver. Returns
 /// how many arrived.
@@ -906,36 +906,93 @@ fn data_does_not_look_like_the_key() {
     }
 }
 
-/// Flat audio for a modem on the computer: no filters, always open; back to speech as before.
+/// Audio for a modem on the computer: no filters, always open, no tones. For the host it is FM; back to
+/// speech as before.
 #[test]
-fn fm_flat() {
+fn soundmodem() {
     let mut s = start(on(145_500_000, Mode::Fm), Memory::Factory);
+    let ptt = |s: &mut Setup<Pr430>, on: bool| {
+        s.ptt(on);
+        s.run(200);
+        assert_eq!(s.keyed(), on);
+    };
     s.run(200);
     assert!(!s.speaker());
     assert_eq!((s.bk(0x2B), s.bk(0x47), s.bk(0x7E)), (0, 0x6142, 0x302E));
-    menu(&mut s, AUDIO, 1);
-    s.run(200);
-    s.screen("fm-flat");
+    // the menu begins where it was left
+    menu(&mut s, CTCSS, 1);
+    menu(&mut s, ITEMS - CTCSS, 1);
+    s.run(1000);
+    s.screen("soundmodem");
     assert!(s.speaker());
     assert_eq!((s.bk(0x2B), s.bk(0x47), s.bk(0x7E)), (0x0707, 0x6140, 0x3000));
-    s.ptt(true);
-    s.run(200);
-    assert!(s.keyed());
+    assert_eq!(s.paxon.radio(), (145_500_000, 0, Some(Mode::Fm)));
+    ptt(&mut s, true);
     assert_eq!((s.bk(0x2B), s.bk(0x47), s.bk(0x7E), s.bk(0x40)), (0x0707, 0x2041, 0xB000, 0x3762));
-    s.ptt(false);
-    s.run(200);
-    // the menu begins where it was left. The highest step stays below 0xA7F, where the deviation would break down
-    menu(&mut s, FLAT_LEVEL - AUDIO, 40);
-    s.ptt(true);
-    s.run(200);
+    assert_eq!(s.bk(0x51), 0);
+    // no call tone
+    for side in [Key::Side1, Key::Side2] {
+        s.hold(Some(side));
+        s.run(300);
+        assert_eq!((s.bk(0x70), s.bk(0x30)), (0, 0xC1FE));
+        s.hold(None);
+        s.run(100);
+    }
+    ptt(&mut s, false);
+    // The highest step stays below 0xA7F, where the deviation would break down
+    menu(&mut s, SOUND_LEVEL, 40);
+    ptt(&mut s, true);
     assert_eq!(s.bk(0x40), 0x3A62);
-    s.ptt(false);
-    s.run(200);
-    menu(&mut s, ITEMS + AUDIO - FLAT_LEVEL, 1);
-    s.ptt(true);
-    s.run(200);
+    ptt(&mut s, false);
+    // saved, and FM from the host does not end it
+    s.run(5000);
+    drop(s);
+    let mut s = start(on(145_500_000, Mode::Fm), Memory::Kept);
+    assert_eq!((s.bk(0x47), s.speaker()), (0x6140, true));
+    menu(&mut s, 0, -1);
+    ptt(&mut s, true);
     assert_eq!((s.bk(0x2B), s.bk(0x47), s.bk(0x7E), s.bk(0x40)), (0, 0x6042, 0x302E, 0x34D0));
-    assert_eq!((s.bk(0x19), s.bk(0x4B)), (0x1041, 0));
+    assert_eq!((s.bk(0x19), s.bk(0x4B), s.bk(0x51)), (0x1041, 0, 0x904A));
+    ptt(&mut s, false);
+    // another mode of the host does
+    menu(&mut s, 0, 1);
+    s.run(5000);
+    assert_eq!(s.bk(0x47), 0x6140);
+    drop(s);
+    let s = start(on(145_500_000, Mode::Afsk), Memory::Kept);
+    assert_eq!((s.bk(0x2B), s.bk(0x47), s.speaker()), (0, 0x6142, false));
+}
+
+/// Up to 1.6 the sound modem was a setting of FM.
+#[test]
+fn flat_audio_of_older_versions() {
+    for (mode, flat, af) in [(0x10u8, 1u8, 0x6140), (0x10, 0, 0x6142), (0x81, 1, 0x6142)] {
+        let mut s = start(on(145_500_000, Mode::Fm), Memory::Factory);
+        let mut r = Vec::new();
+        r.extend(1000u32.to_le_bytes());
+        r.extend(145_500_000u32.to_le_bytes());
+        r.extend([0, 0, 0, 0, mode, 0x10, 0, 0, 3, 0, flat, 20, 66, 0, 0, 0, 1, 0, 0, 0]);
+        let mut crc = 0xFFFFu16;
+        for b in &r {
+            crc ^= *b as u16;
+            for _ in 0..8 {
+                crc = crc >> 1 ^ if crc & 1 != 0 { 0x8408 } else { 0 };
+            }
+        }
+        let r = [&0x5136u16.to_le_bytes()[..], &crc.to_le_bytes(), &r].concat();
+        assert_eq!(r.len(), 32);
+        for (i, b) in r.iter().enumerate() {
+            s.set_memory(0x1D80 + i as u32, *b);
+        }
+        s.crash(false); // starts anew
+        s.run(4000);
+        assert_eq!(s.bk(0x47), af, "{mode:x} {flat}");
+        if af == 0x6140 {
+            s.ptt(true);
+            s.run(200);
+            assert_eq!(s.bk(0x40), 0x37E2);
+        }
+    }
 }
 
 /// The records of the settings share the wear; the last one counts, the calibration stays whole.
@@ -1009,7 +1066,7 @@ fn calibration_can_be_backed_up() {
     s.stat_reset();
     let (number, rest) = tool_answer(&after_6pack(s.tool(0x0514, &[1, 2, 3, 4], 100)));
     assert_eq!((number, rest.len()), (0x0515, 36));
-    assert_eq!(&rest[..16], b"UV-K5-V1 1.6\0\0\0\0");
+    assert_eq!(&rest[..16], b"UV-K5-V1 1.7\0\0\0\0");
     for (step, wait) in [(16u8, 20), (128, 60)] {
         for from in [(0u32, 0x2000u32, 0u32)] {
             for at in (from.0..from.1).step_by(step as usize) {
@@ -1221,7 +1278,7 @@ fn sixpack_calibrates() {
     assert!(s.keyed());
     s.calibrate(0);
     s.run(16_000);
-    assert_eq!(s.paxon.calibrating(), (0, false));
+    assert_eq!(s.calibrations(), (1, 1));
     assert!(!s.keyed());
 }
 

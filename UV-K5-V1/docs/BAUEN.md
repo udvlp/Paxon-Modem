@@ -103,11 +103,11 @@ Nichts davon ist bisher am Gerät geprüft. Reihenfolge, die am wenigsten riskie
 4. Senden AFSK 1200 an einem Dummyload, `Power` auf `Minimum`; Frequenz, Hub (`AFSK1k2 level`) und Leistung
    messen.
 5. Squelch in FM: ohne Signal auf allen Stufen von 1 bis 9 zu, mit Signal offen.
-6. FM am Dummyload: Hub von Sprache, Rufton, CTCSS und mit `Audio: Flat`.
+6. FM am Dummyload: Hub von Sprache, Rufton, CTCSS und im Modus `Soundmodem`.
 
 **Frequenznachführung:** Seit Version 1.4 ist die AFC des Funkchips (`REG_73`, Bit 4 schaltet sie ab) mit AFSK aus, in FM
 an. Beim [V3](../../UV-K5-V3/docs/BAUEN.md#messwerte-mit-1200-baud) (BK4829) lief sie im Rauschen davon und kostete den
-ersten Frame nach einer Pause; ob der BK4819 das auch tut, ist nicht gemessen. Mit `Audio: Flat` bleibt sie an wie bei
+ersten Frame nach einer Pause; ob der BK4819 das auch tut, ist nicht gemessen. Im Modus `Soundmodem` bleibt sie an wie bei
 quansheng-packet.
 
 Der Empfang ist der unsicherste Punkt. Andere haben mit dem FSK-Empfänger dieser Chipfamilie gemessen: mit

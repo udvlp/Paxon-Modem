@@ -30,13 +30,12 @@ static uint8_t entered;
 /* -------------------------------------------------------------------- menu ---- */
 
 enum {
-    M_MODE, M_POWER, M_WIDTH, M_SHIFT, M_SPEAKER, M_SQUELCH, M_CTCSS, M_AUDIO, M_FLAT, M_LEVEL,
-    M_TWIST, M_AFSK_RX, M_BAUD, M_LIGHT, M_COUNT
+    M_MODE, M_POWER, M_WIDTH, M_SHIFT, M_SPEAKER, M_SQUELCH, M_CTCSS, M_SOUND, M_LEVEL, M_TWIST,
+    M_AFSK_RX, M_BAUD, M_LIGHT, M_COUNT
 };
 static const char *const menu_name[M_COUNT] = {
     "Mode", "Power", "Bandwidth", "Shift", "Speaker", "Squelch (FM)", "CTCSS (FM)",
-    "Audio (FM)", "Flat TX level", "AFSK1k2 level", "AFSK1k2 twist", "AFSK1k2 RX",
-    "Baud rate", "Light",
+    "Soundmodem level", "AFSK1k2 level", "AFSK1k2 twist", "AFSK1k2 RX", "Baud rate", "Light",
 };
 static bool menu, editing;
 static uint8_t item;
@@ -54,9 +53,7 @@ static int power_index(void)
 
 static const char *mode_name(void)
 {
-    if (settings.mode != MODE_FM)
-        return "AFSK 1200";
-    return settings.audio == AUDIO_FLAT ? "FM flat" : "FM";
+    return settings.mode == MODE_FM ? "FM voice" : settings.mode == MODE_SOUND ? "Soundmodem" : "AFSK 1200";
 }
 
 static char *put_ctcss(char *o)
@@ -91,11 +88,8 @@ static void value_text(unsigned i, char *o)
     case M_CTCSS:
         put_ctcss(o);
         break;
-    case M_AUDIO:
-        put_str(o, settings.audio == AUDIO_FLAT ? "Flat" : "Voice");
-        break;
-    case M_FLAT:
-        put_num(o, settings.flat_level, 1, 0);
+    case M_SOUND:
+        put_num(o, settings.sound_level, 1, 0);
         break;
     case M_LEVEL:
         put_num(o, settings.afsk_level, 1, 0);
@@ -127,10 +121,13 @@ static int turn(int v, int d, int n)
 static void change(unsigned i, int d)
 {
     switch (i) {
-    case M_MODE:
-        settings.mode = settings.mode == MODE_FM ? MODE_AFSK : MODE_FM;
+    case M_MODE: {
+        static const uint8_t modes[3] = {MODE_AFSK, MODE_FM, MODE_SOUND};
+        int m = settings.mode == MODE_AFSK ? 0 : settings.mode == MODE_FM ? 1 : 2;
+        settings.mode = modes[turn(m, d, 3)];
         tnc_radio_changed();
         break;
+    }
     case M_POWER:
         settings.power = powers[clamp(power_index() + d, 0, 3)];
         break;
@@ -155,11 +152,8 @@ static void change(unsigned i, int d)
     case M_CTCSS:
         settings.ctcss = (uint8_t)turn(settings.ctcss, d, CTCSS_TONES + 1);
         break;
-    case M_AUDIO:
-        settings.audio = settings.audio == AUDIO_FLAT ? AUDIO_VOICE : AUDIO_FLAT;
-        break;
-    case M_FLAT:
-        settings.flat_level = (uint8_t)clamp(settings.flat_level + d, 0, FLAT_LEVELS);
+    case M_SOUND:
+        settings.sound_level = (uint8_t)clamp(settings.sound_level + d, 1, SOUND_LEVELS);
         break;
     case M_LEVEL:
         settings.afsk_level = (uint8_t)clamp(settings.afsk_level + d, 10, 127);
@@ -179,7 +173,7 @@ static void change(unsigned i, int d)
     }
     settings_changed();
     /* The rest does not concern the receiver: a frame on its way is not lost by it. */
-    if (i == M_MODE || i == M_WIDTH || i == M_AUDIO || i == M_AFSK_RX ||
+    if (i == M_MODE || i == M_WIDTH || i == M_AFSK_RX ||
         (i == M_SQUELCH && settings.mode == MODE_FM))
         radio_apply();
     else if (i == M_SPEAKER)
@@ -214,7 +208,7 @@ static void draw_main(void)
     char s[24], *o;
 
     lcd_text(0, 0, mode_name());
-    lcd_text(67, 0, tnc_host_alive() ? "HOST" : "");
+    lcd_text(settings.mode == MODE_SOUND ? 71 : 67, 0, tnc_host_alive() ? "HOST" : "");
     put_str(put_num(s, (int32_t)radio_battery() / 10, 1, 1), "V");
     lcd_text(100, 0, s);
     lcd_text(0, 1, "Paxon-Modem");
@@ -258,13 +252,13 @@ static void draw_main(void)
         }
     }
 
-    if (settings.mode != MODE_FM) {
+    if (settings.mode != MODE_FM && settings.mode != MODE_SOUND) {
         o = put_num(put_str(s, "RX "), (int32_t)(radio_stats.received % 100000u), 1, 0);
         o = put_num(put_str(o, " TX "), (int32_t)(radio_stats.sent % 100000u), 1, 0);
         *o = 0;
         lcd_text(0, 5, s);
         lcd_text(0, 6, radio_stats.calls);
-    } else if (settings.ctcss && settings.audio == AUDIO_VOICE) {
+    } else if (settings.ctcss && settings.mode == MODE_FM) {
         put_ctcss(put_str(s, "CTCSS "));
         lcd_text(0, 5, s);
     }

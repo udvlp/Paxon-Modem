@@ -139,7 +139,7 @@ fn sends_fsk() {
 #[test]
 fn deviation_of_fsk_in_the_menu() {
     let mut s = start(on(438_300_000, Mode::Fsk), Nor::Factory);
-    let mut loudest = |s: &mut Setup<Pr430>| {
+    let loudest = |s: &mut Setup<Pr430>| {
         s.send(&frames(1, 100));
         let mut most = 0;
         for _ in 0..1000 {
@@ -151,7 +151,7 @@ fn deviation_of_fsk_in_the_menu() {
     };
     let before = loudest(&mut s);
     s.keys(&[Key::Menu]);
-    s.keys(&[Key::Down; 9]);
+    s.keys(&[Key::Down; 10]);
     s.run(300);
     s.screen("menu");
     s.keys(&[Key::Menu]);
@@ -341,11 +341,11 @@ fn calibrates() {
     let mut s = start(on(438_300_000, Mode::Afsk), Nor::Factory);
     s.calibrate(1);
     s.run(500);
-    assert_eq!(s.paxon.calibrating(), (3, true));
+    assert_eq!(s.calibrations(), (1, 0));
     assert!(s.keyed());
     s.calibrate(0);
     s.run(16_000);
-    assert_eq!(s.paxon.calibrating(), (0, false));
+    assert_eq!(s.calibrations(), (1, 1));
     assert!(!s.keyed());
 }
 
@@ -470,6 +470,99 @@ fn fm_with_ctcss() {
     s.ptt(true);
     s.run(100);
     assert_eq!((s.bk(0x51), s.bk(0x07)), (0x9040, 1827));
+}
+
+/// Audio for a modem on the computer: no filters in either direction, always open, no tones. For the host
+/// it is FM; everything is as before afterwards.
+#[test]
+fn soundmodem() {
+    let mut s = start(on(145_600_000, Mode::Fm), Nor::Factory);
+    s.at_receiver(-120, 70);
+    s.run(300);
+    assert!(!s.speaker());
+    let ptt = |s: &mut Setup<Pr430>, on: bool| {
+        s.ptt(on);
+        s.run(200);
+        assert_eq!(s.keyed(), on);
+    };
+    let rx = |s: &Setup<Pr430>| [0x43, 0x2B, 0x47, 0x7E, 0x40, 0x19, 0x4B].map(|r| s.bk(r));
+    let speech = rx(&s);
+    assert_eq!(speech, [0x3028, 0, 0x6142, 0x303E, 0x3516, 0x1041, 0]);
+    // a CTCSS tone, for the speech only; then the mode
+    s.keys(&[Key::Menu]);
+    s.keys(&[Key::Down; 6]);
+    s.keys(&[Key::Menu, Key::Up, Key::Menu]);
+    s.keys(&[Key::Up; 6]);
+    s.keys(&[Key::Menu, Key::Up]);
+    s.run(300);
+    s.screen("menu-soundmodem");
+    s.keys(&[Key::Exit, Key::Exit]);
+    s.run(1000);
+    s.screen("soundmodem");
+    let flat = [0x7E2C, 0x0700, 0x6942, 0xB03E, 0x3516, 0x1041, 0];
+    assert_eq!(rx(&s), flat);
+    assert!(s.speaker());
+    assert_eq!(s.bk(0x73) & 0x10, 0x10);
+    assert_eq!(s.paxon.radio(), (145_600_000, 0, Some(Mode::Fm)));
+    ptt(&mut s, true);
+    let sending = |deviation| [0x31E8, 0x003F, 0x6042, 0xB006, deviation, 0x9041, 0x20];
+    assert_eq!(rx(&s), sending(0x3762));
+    assert_eq!((s.bk(0x7D), s.bk(0x51), s.bk(0x70), s.bk(0x50), s.bk(0x30)), (0xE97F, 0, 0, 0x3B18, 0xC1FE));
+    // no call tone
+    for side in [Key::Side1, Key::Side2] {
+        s.hold(Some(side));
+        s.run(300);
+        assert_eq!((s.bk(0x70), s.bk(0x30)), (0, 0xC1FE));
+        s.hold(None);
+        s.run(100);
+    }
+    ptt(&mut s, false);
+    assert_eq!(rx(&s), flat);
+    assert!(s.speaker());
+    // the highest deviation; it breaks down above 0xA7F
+    s.keys(&[Key::Menu]);
+    s.keys(&[Key::Down; 7]);
+    s.keys(&[Key::Menu]);
+    s.keys(&[Key::Up; 30]);
+    s.run(300);
+    s.screen("menu-soundmodem-level");
+    s.keys(&[Key::Exit]);
+    ptt(&mut s, true);
+    assert_eq!(rx(&s), sending(0x3A62));
+    ptt(&mut s, false);
+    // 12.5 kHz: half the deviation
+    s.keys(&[Key::Up; 5]);
+    s.keys(&[Key::Menu, Key::Up, Key::Exit, Key::Exit]);
+    s.run(200);
+    assert_eq!(s.bk(0x43), 0x4048);
+    ptt(&mut s, true);
+    assert_eq!((s.bk(0x43), s.bk(0x40)), (0x4048, 0x3962));
+    ptt(&mut s, false);
+    // frames of the host go nowhere
+    s.send(&frames(2, 40));
+    for _ in 0..100 {
+        s.run(10);
+        assert!(!s.keyed());
+    }
+    assert_eq!(s.paxon.pending(), (0, 0));
+    // saved, although the channel is open; FM from the host does not end it, another mode does
+    s.run(5000);
+    drop(s);
+    let s = start(on(145_600_000, Mode::Fm), Nor::Kept);
+    assert_eq!((s.bk(0x47), s.speaker()), (0x6942, true));
+    drop(s);
+    let mut s = start(on(145_600_000, Mode::Afsk), Nor::Kept);
+    assert_eq!((s.bk(0x47), s.speaker()), (0x6142, false));
+    let f = frames(1, 40);
+    s.air_mode(false, 1000.0);
+    s.send(&f);
+    s.run(3000);
+    same(&s.heard(), &f);
+    assert_eq!((s.bk(0x40), s.bk(0x19), s.bk(0x4B)), (0x3516, 0x1041, 0));
+    drop(s);
+    let mut s = start(on(145_600_000, Mode::Fm), Nor::Kept);
+    ptt(&mut s, true);
+    assert_eq!((s.bk(0x2B), s.bk(0x40), s.bk(0x51)), (0, 0x3516, 0x9040));
 }
 
 /// Side key 1 opens the squelch as long as it is down, not when locked.
@@ -796,6 +889,24 @@ fn replug_with_a_full_buffer() {
     assert!(which.len() > 8, "{which:?}");
 }
 
+/// Plugged in while the transmitter runs: its interrupt holds up that of the USB, two events of a request
+/// come as one, and all the same none is left without an answer (the emulator insists on it).
+#[test]
+fn plugged_in_while_sending() {
+    let mut s = start(on(438_300_000, Mode::Afsk), Nor::Factory);
+    s.send(&frames(30, 230));
+    s.run(1500);
+    // 160 times 5.3 us are a bit, 175 ms are 210 of them
+    for _ in 0..160 {
+        s.replug(true);
+        s.run(175);
+        assert!(s.keyed());
+    }
+    let merged = s.stat(9);
+    println!("two events in one interrupt: {merged} times");
+    assert!(merged > 0);
+}
+
 /// Speaker and shift do not concern the receiver: the frame on its way arrives.
 #[test]
 fn receives_while_the_menu_is_used() {
@@ -933,7 +1044,7 @@ fn calibration_can_be_backed_up() {
     s.stat_reset();
     let (number, rest) = tool_answer(&after_6pack(s.tool(0x0514, &[1, 2, 3, 4], 100)));
     assert_eq!((number, rest.len()), (0x0515, 36));
-    assert_eq!(&rest[..16], b"UV-K5-V3 1.6\0\0\0\0");
+    assert_eq!(&rest[..16], b"UV-K5-V3 1.7\0\0\0\0");
     for (step, wait) in [(16u8, 20), (128, 60)] {
         for from in [(0x1E00u32, 0x2000u32, 0x10000u32), (0xB000, 0xB200, 0x10000)] {
             for at in (from.0..from.1).step_by(step as usize) {

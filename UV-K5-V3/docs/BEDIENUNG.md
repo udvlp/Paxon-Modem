@@ -48,20 +48,21 @@ LED grün: Signal. LED rot: Sender an.
 | F lang | Tastensperre ein/aus |
 | Seitentaste 1 (oben) | öffnet den Squelch, solange sie gedrückt ist; mit AFSK und FSK schaltet sie so lange den Lautsprecher ein |
 | Seitentaste 2 (unten) | Taschenlampe ein/aus |
-| PTT | sendet Sprache, nur im Modus FM |
-| PTT und eine Seitentaste | sendet den Rufton 1750 Hz statt der Sprache, solange beide gedrückt sind |
+| PTT | sendet, nur in den Modi FM (Sprache) und Soundmodem |
+| PTT und eine Seitentaste | nur in FM: sendet den Rufton 1750 Hz statt der Sprache, solange beide gedrückt sind |
 
 ## Menü
 
 | Punkt | Werte | Bemerkung |
 |---|---|---|
-| Mode | AFSK 1200, FSK 9600, FM | Modus |
+| Mode | AFSK 1200, FSK 9600, FM voice, Soundmodem | Modus; `FM voice` ist Sprechfunk, `Soundmodem` [Audio ohne Filter](#andere-betriebsarten-mit-soundmodem) |
 | Power | Minimum, Low, Medium, High | Sendeleistung |
-| Bandwidth | 25, 12.5 kHz | Bandbreite; gilt für AFSK und FM |
+| Bandwidth | 25, 12.5 kHz | Bandbreite; gilt nicht für FSK 9600 |
 | Shift | 0, ±0.6, ±1.6, ±7.6, −9.4 MHz | Ablage |
 | Speaker | Off, On | Lautsprecher: Mithören der Daten |
 | Squelch (FM) | 0–9 | Rauschsperre nach Pegel und Rauschen, mit den Schwellen der Werkskalibrierung wie in der Originalfirmware; 0: offen |
 | CTCSS (FM) | Off, 67.0–254.1 Hz | Unterton beim Senden, 50 Töne |
+| Soundmodem level | 1–40 | Hub beim Senden mit `Soundmodem`, 0,75 dB je Stufe, 16 ab Werk |
 | AFSK1k2 level | 10–127 | Hub beim Senden, 66 ab Werk |
 | AFSK1k2 twist | −6 bis +6 dB | 2200 Hz gegenüber 1200 Hz |
 | FSK9k6 deviation | 1.0–4.0 kHz | Hub mit 9600, 2.4 ab Werk, [siehe unten](#senden-mit-9600-baud) |
@@ -72,7 +73,7 @@ und Frequenz nicht.
 
 ## Sprechfunk über Relais
 
-`Mode` auf FM, `Shift` wie am Relais, dazu was es zum Öffnen braucht:
+`Mode` auf `FM voice`, `Shift` wie am Relais, dazu was es zum Öffnen braucht:
 
 - **CTCSS:** den Ton im Menü wählen; er wird bei jedem Sprechen mitgesendet. Beim Empfang wertet das
   Gerät keinen Ton aus, die Rauschsperre öffnet nach Pegel und Rauschen. DCS gibt es nicht.
@@ -81,10 +82,30 @@ und Frequenz nicht.
 
 Nach 3 Minuten endet eine Aussendung; weiter geht es erst, wenn die PTT losgelassen war.
 
+## Andere Betriebsarten mit Soundmodem
+
+Im Modus `Soundmodem` ist das Gerät nur Sender und Empfänger, das Modem läuft am PC. Der Weg vom Mikrofoneingang zum
+Sender und vom Empfänger zum Lautsprecherausgang ist dann möglichst flach: ohne Hoch- und Tiefpass, ohne Pre- und
+De-Emphasis, ohne Regelung des Mikrofons, mit fester Verstärkung des Empfängers. Der Lautsprecher bleibt immer offen,
+CTCSS und Rufton gibt es nicht. LED und `RX` zeigen weiter, was der Squelch erkennt.
+
+Nötig ist ein Audio-Interface mit PTT an der Kenwood-Buchse; über das USB-Kabel geht kein Audio.
+
+1. Am Gerät `Mode` auf `Soundmodem`, `Bandwidth` nach Betriebsart (9600 Baud: 25 kHz), Frequenz eintippen.
+2. In Paxon einen Port mit dem Soundmodem auf der Soundkarte des Interfaces anlegen, dazu dessen PTT.
+3. Empfangspegel mit dem Lautstärkeknopf einstellen.
+4. Sendepegel am PC knapp unter Vollaussteuerung, den Hub mit `Soundmodem level` einstellen und **messen**.
+
+Für Paxons Gerätetyp PR430 heißt der Modus FM. Stellt Paxon FM ein, bleibt `Soundmodem` erhalten; AFSK oder FSK beenden ihn.
+Frames vom PC über das USB-Kabel sendet das Gerät in diesem Modus nicht. Nach 3 Minuten endet eine Aussendung wie in FM.
+
+Der Modus lief bisher nur im Emulator. Die Empfangswerte sind die von FSK 9600 und dort am Gerät gemessen, die für das
+Senden stammen vom älteren Funkchip BK4819: Hub und Frequenzgang im V3 kennt noch niemand.
+
 ## Speichern
 
 Einstellungen werden 3 s nach der letzten Änderung gespeichert, wenn gerade weder gesendet noch ein
-Datensignal empfangen wird. In FM stört ein offener Squelch dabei nicht.
+Datensignal empfangen wird. In FM und mit `Soundmodem` stört ein offener Squelch dabei nicht.
 Wird das Gerät genau dabei ausgeschaltet, gelten die vorigen Einstellungen.
 
 ## Wann der Sender gesperrt ist

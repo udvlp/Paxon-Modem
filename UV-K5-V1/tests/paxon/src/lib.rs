@@ -55,6 +55,8 @@ pub struct Setup<P> {
     pub debug: Vec<String>,
     /// All bytes of the radio.
     pub from_radio: Vec<u8>,
+    /// Calibrations Paxon has asked for.
+    asked: usize,
     _one: MutexGuard<'static, ()>,
 }
 
@@ -84,6 +86,7 @@ impl<P: Protocol> Setup<P> {
             status: Vec::new(),
             debug: Vec::new(),
             from_radio: Vec::new(),
+            asked: 0,
             _one: one,
         };
         s.take(out);
@@ -91,6 +94,7 @@ impl<P: Protocol> Setup<P> {
     }
 
     fn take(&mut self, out: Output) {
+        self.asked += out.write.iter().filter(|b| **b == 0xE0).count();
         self.to_radio.extend(out.write);
         self.received.extend(out.frames);
         self.status.extend(out.status);
@@ -109,6 +113,11 @@ impl<P: Protocol> Setup<P> {
         self.paxon.calibrate(minutes, self.now, &mut out);
         self.take(out);
         self.wake = self.now;
+    }
+
+    /// How many calibrations Paxon has asked for, and how many the radio has reported as done.
+    pub fn calibrations(&self) -> (usize, usize) {
+        (self.asked, self.from_radio.iter().filter(|b| **b & 0xF8 == 0xE0).count())
     }
 
     /// Runs `ms` milliseconds.

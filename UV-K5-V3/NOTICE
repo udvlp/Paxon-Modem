@@ -16,6 +16,9 @@ The AFSK demodulator (src/modem/demod.c) follows that of the soundmodem of Paxon
 1996-2026 Ulf Haueisen, MIT License; its decision-feedback AGC goes back to techniques of Ion
 Todirel, W7ION (libmodem).
 
+Register values for sending with the sound modem (sound_setup in src/app/radio.c) from
+https://github.com/M0LTE/quansheng-packet, commit d5b6787d58799cff95995a9df23a328749b16db8.
+
 Taken unchanged through the same project (armel):
 
   vendor/cherryusb   CherryUSB, https://github.com/cherry-embedded/CherryUSB,

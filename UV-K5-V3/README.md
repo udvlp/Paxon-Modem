@@ -7,7 +7,10 @@ eine [eigene Variante](../UV-K5-V1/README.md); sie benutzt `src/modem` und die S
 | | AFSK 1200 | FSK 9600 (G3RUH) | FM |
 |---|---|---|---|
 | Empfang | ja | ja | ja |
-| Senden | ja | ja, ab Werk aus | ja, PTT am Gerät |
+| Senden | ja | ja | ja, PTT am Gerät |
+
+Für andere Betriebsarten gibt es den Modus `Soundmodem`: Audio ohne Filter für ein Modem am PC
+([Bedienung](docs/BEDIENUNG.md#andere-betriebsarten-mit-soundmodem)), bisher nur im Emulator gelaufen.
 
 **Stand:** Die Firmware läuft auf einem echten Gerät. Getestet sind dort Empfang und Senden mit AFSK 1200
 auf 2 m und 70 cm und mit FSK 9600 auf 70 cm, auf 70 cm zwischen zwei Geräten in beide Richtungen (Messwerte mit

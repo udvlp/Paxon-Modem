@@ -21,11 +21,12 @@ DP32G030, Funkchip BK4819): **Paxon NT** steuert es wie einen PR430. Die Daten g
 | FX.25 (Fehlerkorrektur) | Empfang | nein |
 | AFSK 1200 Senden | ja | ja |
 | FSK 9600 | nein | ja |
-| FM | ja; dazu ungefiltertes Audio für ein Soundmodem am PC | ja |
+| FM-Sprechfunk | ja | ja |
+| Audio ohne Filter für ein Soundmodem am PC | ja | ja |
 
 **Warum kein FSK 9600:** Beim V1 führt keine Leitung das Empfangsaudio zum Prozessor. Er sieht nur, was
 das Modem im Funkchip erkannt hat, und das kann G3RUH nicht. Der Weg dafür ist der von
-[quansheng-packet](https://github.com/M0LTE/quansheng-packet): `FM` mit `Audio: Flat` und ein Soundmodem
+[quansheng-packet](https://github.com/M0LTE/quansheng-packet): der Modus `Soundmodem` und ein Modem
 am PC ([Bedienung](docs/BEDIENUNG.md#9600-baud-mit-soundmodem)).
 
 **Stand:** Noch **auf keinem echten Gerät gelaufen**, nur im Emulator gegen Paxons eigene Treiber. Wie gut

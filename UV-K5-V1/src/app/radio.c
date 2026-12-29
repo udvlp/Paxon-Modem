@@ -96,7 +96,6 @@ static uint32_t sent_seen;
 /* of this transmission: the settings may change meanwhile */
 static uint8_t tx_mode;
 static uint32_t tx_f;
-static bool tx_flat;
 static int rssi = -160;
 static uint32_t rssi_at, squelch_at, battery_at;
 static uint16_t battery; /* 10 mV */
@@ -395,9 +394,10 @@ static void fsk_poll(void)
         fsk_arm();
 }
 
-static bool flat(void)
+/* Audio in both directions, keyed by the PTT: no data of the host. */
+static bool is_audio(uint8_t mode)
 {
-    return settings.mode == MODE_FM && settings.audio == AUDIO_FLAT;
+    return mode == MODE_FM || mode == MODE_SOUND;
 }
 
 /* The squelch of the chip. It opens when signal, noise and glitches all are on the good side of what the
@@ -427,7 +427,7 @@ static void squelch_setup(void)
 
 static void rx_setup(void)
 {
-    bool fm = settings.mode == MODE_FM;
+    bool audio = is_audio(settings.mode), flat = settings.mode == MODE_SOUND;
     bit_clock(NULL);
     set_dcd(false); /* tells the host too: what it was about is gone */
     SPEAKER_OFF();
@@ -444,19 +444,19 @@ static void rx_setup(void)
     bk_frequency(settings.frequency / 10u);
     /* FM; compander, VOX and scrambler off */
     bk_modify(0x31, 0x000E, 0);
-    /* AFC only for FM: in the BK4829 of the V3 it runs away on the noise without a signal and comes back too
+    /* AFC not with data: in the BK4829 of the V3 it runs away on the noise without a signal and comes back too
      * slowly, the first frame after a pause is lost. Not measured with the BK4819. */
-    bk_modify(0x73, 0x0010, fm ? 0 : 0x0010);
+    bk_modify(0x73, 0x0010, audio ? 0 : 0x0010);
     /* flat: no filters, no de-emphasis and no DC filter; the rest is for sending */
-    bk_write(0x2B, flat() ? 0x0707 : 0);
-    bk_write(0x7E, (uint16_t)(flat() ? reg_7e & ~0x003Fu : reg_7e));
+    bk_write(0x2B, flat ? 0x0707 : 0);
+    bk_write(0x7E, (uint16_t)(flat ? reg_7e & ~0x003Fu : reg_7e));
     bk_write(0x40, reg_40);
     bk_write(0x19, 0x1041);
     bk_modify(0x4B, 0x0020, 0);
     bk_write(0x3D, 0x2AAB);
-    bk_write(0x48, (uint16_t)(flat() ? af_gain | 15u : af_gain));
-    bk_write(0x47, flat() ? 0x6140 : 0x6142);
-    if (fm)
+    bk_write(0x48, (uint16_t)(flat ? af_gain | 15u : af_gain));
+    bk_write(0x47, flat ? 0x6140 : 0x6142);
+    if (audio)
         squelch_setup();
     /* on */
     bk_write(0x37, 0x1F0F);
@@ -466,7 +466,7 @@ static void rx_setup(void)
 
     state = RX;
     apply = false;
-    if (!fm) {
+    if (!audio) {
         fsk_start();
         if (settings.speaker || monitor)
             SPEAKER_ON();
@@ -478,7 +478,7 @@ static void squelch(void)
     bool on = monitor || settings.squelch == 0 || (bk_read(0x0C) & 2u);
     set_dcd(on);
     /* a modem on the computer decides itself */
-    if (on || flat())
+    if (on || settings.mode == MODE_SOUND)
         SPEAKER_ON();
     else
         SPEAKER_OFF();
@@ -541,7 +541,7 @@ static void fm_source(bool tone)
 /* CTCSS below the speech. */
 static void fm_ctcss(void)
 {
-    if (!settings.ctcss || tx_flat)
+    if (!settings.ctcss || tx_mode != MODE_FM)
         return;
     bk_write(0x51, 0x904A);
     bk_write(0x07, (uint16_t)((ctcss_tones[settings.ctcss - 1u] * 206488u + 50000u) / 100000u));
@@ -551,7 +551,7 @@ static void tx_setup(void)
 {
     tx_f = tx_frequency();
     tx_mode = settings.mode;
-    tx_flat = flat();
+    bool flat = tx_mode == MODE_SOUND;
     set_dcd(false);
     SPEAKER_OFF();
     bk_write(0x3F, 0);
@@ -561,9 +561,9 @@ static void tx_setup(void)
     bk_write(0x43, bandwidth());
     bk_frequency(tx_f / 10u);
     mute(true); /* until the first bit */
-    if (tx_flat) {
+    if (flat) {
         /* no filters, no pre-emphasis, no gain control; the deviation is logarithmic */
-        uint16_t deviation = (uint16_t)(0x562u + 0x20u * settings.flat_level);
+        uint16_t deviation = (uint16_t)(0x562u + 0x20u * settings.sound_level);
         if (settings.narrow)
             deviation = (uint16_t)(deviation - 0x100u);
         bk_write(0x2B, 0x0707);
@@ -585,8 +585,8 @@ static void tx_setup(void)
     bk_write(0x52, 0x028F);
     bk_write(0x30, 0);
     bk_write(0x30, 0xC1FE);
-    if (tx_mode == MODE_FM)
-        fm_source(call);
+    if (is_audio(tx_mode))
+        fm_source(call && !flat);
     state = TX_SETTLE;
     state_at = tx_at = now;
     tnc_transmitting(true);
@@ -653,7 +653,7 @@ static void tx_poll(void)
         if (now - state_at < 5u)
             return;
         bk_write(0x36, (uint16_t)((power_bias(tx_f) << 8) | 0x80u | (tx_f < VHF_UHF ? 0x08u : 0x22u)));
-        if (tx_mode != MODE_FM)
+        if (!is_audio(tx_mode))
             tx_tones();
         state = TX_RAMP;
         state_at = now;
@@ -663,7 +663,7 @@ static void tx_poll(void)
             return;
         state = TX_ON;
         state_at = now;
-        if (tx_mode != MODE_FM) {
+        if (!is_audio(tx_mode)) {
             tx_bits();
         } else {
             fm_ctcss();
@@ -673,11 +673,11 @@ static void tx_poll(void)
     default:
         break;
     }
-    if (tx_mode == MODE_FM) {
+    if (is_audio(tx_mode)) {
         if (now - state_at >= FM_LIMIT_MS) {
             release = true;
         } else if (ptt) {
-            if (call != calling) {
+            if (call != calling && tx_mode == MODE_FM) {
                 fm_source(call);
                 mute(false);
             }
@@ -732,9 +732,10 @@ int32_t port_shift(void)
 {
     return settings.shift;
 }
+/* The host knows only FM: it sees that for the sound modem, and FM from it does not end the sound modem. */
 uint8_t port_mode(void)
 {
-    return settings.mode;
+    return settings.mode == MODE_SOUND ? MODE_FM : settings.mode;
 }
 
 bool port_set_frequency(uint32_t hz, int32_t shift)
@@ -756,7 +757,7 @@ bool port_set_frequency(uint32_t hz, int32_t shift)
 /* FSK 9600 is beyond this transceiver: it stays with what it has, and says so. */
 void port_set_mode(uint8_t mode)
 {
-    if (mode != settings.mode && mode != MODE_FSK) {
+    if (mode != port_mode() && mode != MODE_FSK) {
         settings.mode = mode;
         settings_changed();
         radio_apply();
@@ -791,7 +792,7 @@ void radio_apply(void)
 void radio_speaker(void)
 {
     /* otherwise rx_setup does it */
-    if (state != RX || apply || settings.mode == MODE_FM)
+    if (state != RX || apply || is_audio(settings.mode))
         return;
     if (settings.speaker || monitor)
         SPEAKER_ON();
@@ -831,7 +832,7 @@ bool radio_dcd(void)
 bool radio_idle(void)
 {
     /* in FM nothing is sampled: an open squelch does not matter */
-    return state == RX && (!dcd || settings.mode == MODE_FM);
+    return state == RX && (!dcd || is_audio(settings.mode));
 }
 int radio_rssi(void)
 {
@@ -855,11 +856,11 @@ void radio_init(void)
 
 static void look_at_key(void)
 {
-    if (settings.mode != MODE_FM && state == RX) {
+    if (!is_audio(settings.mode) && state == RX) {
         ptt = false;
         return;
     }
-    if (tx_mode != MODE_FM && state != RX)
+    if (!is_audio(tx_mode) && state != RX)
         return;
     if (now - look_at < PTT_LOOK_MS)
         return;
@@ -887,8 +888,8 @@ void radio_poll(uint32_t ms)
         rssi_at = ms;
         rssi = bk_rssi_dbm();
     }
-    bool fm = settings.mode == MODE_FM;
-    if (!fm) {
+    bool audio = is_audio(settings.mode);
+    if (!audio) {
         fsk_poll();
     } else if (ms - squelch_at >= 10u) {
         squelch_at = ms;
@@ -902,7 +903,7 @@ void radio_poll(uint32_t ms)
     bool data = !txq_empty() || calibrate;
     if (!ptt)
         release = false;
-    if (data && (fm || radio_tx_lock())) {
+    if (data && (audio || radio_tx_lock())) {
         /* the host must not wait for them */
         while (!txq_empty()) {
             txq_drop();
@@ -916,10 +917,10 @@ void radio_poll(uint32_t ms)
     }
     if (pausing) {
         /* The host looked at the channel before the pause; somebody else may have it now. */
-        if (ms - pause_at < TX_PAUSE_MS || (dcd && !fm))
+        if (ms - pause_at < TX_PAUSE_MS || (dcd && !audio))
             return;
         pausing = false;
     }
-    if (data || (fm && ptt && !release && !radio_tx_lock()))
+    if (data || (audio && ptt && !release && !radio_tx_lock()))
         tx_setup();
 }

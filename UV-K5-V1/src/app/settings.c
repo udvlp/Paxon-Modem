@@ -65,16 +65,17 @@ static void check(settings_t *s)
     }
     if (s->shift < -50000000 || s->shift > 50000000)
         s->shift = 0;
-    if (s->mode != MODE_FM)
+    if (s->mode == MODE_FM && s->old_flat == 1u)
+        s->mode = MODE_SOUND;
+    s->old_flat = 0;
+    if (s->mode != MODE_FM && s->mode != MODE_SOUND)
         s->mode = MODE_AFSK;
     if (s->squelch > 9u)
         s->squelch = 3;
     if (s->ctcss > CTCSS_TONES)
         s->ctcss = 0;
-    if (s->audio > AUDIO_FLAT)
-        s->audio = AUDIO_VOICE;
-    if (s->flat_level > FLAT_LEVELS)
-        s->flat_level = 16;
+    if (s->sound_level < 1u || s->sound_level > SOUND_LEVELS)
+        s->sound_level = 16;
     if (s->afsk_level < 10u || s->afsk_level > 127u)
         s->afsk_level = 66;
     if (s->twist < -6 || s->twist > 6)
@@ -96,7 +97,6 @@ void settings_load(void)
     memset(&settings, 0, sizeof settings);
     settings.power = 0x10;
     settings.squelch = 3;
-    settings.flat_level = 16;
     settings.light = LIGHT_AUTO;
     for (uint32_t i = 0; i < RECORDS; i++) {
         if (!eeprom_read(EEPROM_SETTINGS + i * sizeof r, &r, sizeof r) || r.magic != MAGIC ||

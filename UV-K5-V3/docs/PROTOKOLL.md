@@ -57,11 +57,11 @@ Alle Zahlen mit dem höchsten Byte zuerst.
 | Kommando | Inhalt | Antwort |
 |---|---|---|
 | `01` Frequenz | leer: Frage; sonst Kanal (16 Bit: 12,5-kHz-Schritte ab 400 MHz), Ablage (Byte mit Vorzeichen, 100 kHz) | dieselbe Form; **keine unter 400 MHz** und wenn Frequenz oder Ablage nicht ins Raster passt (z. B. 438,305 MHz) |
-| `02` Modus | leer: Frage; sonst `80` FSK 9600, `81` AFSK 1200, `10` FM | `02`, Modus |
+| `02` Modus | leer: Frage; sonst `80` FSK 9600, `81` AFSK 1200, `10` FM | `02`, Modus; der Modus `Soundmodem` meldet sich als `10`, und `10` beendet ihn nicht |
 | `03` Leistung | ein Byte | keine |
 | `10` Zustand | – | ungefragt alle 500 ms: S-Wert 0–63 (−125 bis −50 dBm), Mitte `80`, Pegel |
 | `20` Frequenz in Hz | leer: Frage; sonst Empfang (32 Bit, Hz), Ablage (32 Bit mit Vorzeichen, Hz) | dieselbe Form |
-| `21` Version | – | Text, `UV-K5-V3 6PACK 1.6` |
+| `21` Version | – | Text, `UV-K5-V3 6PACK 1.7` |
 
 `20` und `21` sind **eigene Erweiterungen**, die der PR430 nicht kennt: Das Kommando `01` kann 2 m
 nicht ausdrücken. Paxon NT benutzt `20` in der Version **nach 4.0.4045**: Es fragt damit, wenn in den

@@ -12,13 +12,14 @@
 
 /* Shown on the display and told to the host. */
 #ifndef FIRMWARE_VERSION /* the UV-K5 V1 has its own */
-#define FIRMWARE_VERSION "1.6"
+#define FIRMWARE_VERSION "1.7"
 #endif
 
 enum {
     MODE_FSK = 0x80,  /* 9600 baud */
     MODE_AFSK = 0x81, /* 1200 baud */
-    MODE_FM = 0x10    /* speech */
+    MODE_FM = 0x10,   /* speech */
+    MODE_SOUND = 0x11 /* own: audio without filters for a modem on the computer; the host sees FM */
 };
 
 void tnc_init(void);

@@ -14,12 +14,13 @@ The two radios have different processors; each firmware runs only on its own.
 
 | | [UV-K5 V3](UV-K5-V3/README.md) | [UV-K5 V1](UV-K5-V1/README.md) |
 |---|---|---|
-| Current version | 1.6 | 1.6 (pre-release) |
+| Current version | 1.7 | 1.7 (pre-release) |
 | Processor, radio chip | PY32F071, BK4829 | DP32G030, BK4819 |
 | Connection to the PC | USB-C | serial programming cable on the Kenwood jack |
 | AFSK 1200 | receive and transmit | transmit; receive with limitations (see below) |
 | FSK 9600 (G3RUH) | receive and transmit | only with a sound modem on the PC |
 | FM voice | yes | yes |
+| Audio without filters for a sound modem on the PC | yes | yes |
 | Status | tested on the radio (up to 1.4): AFSK 1200 on 2 m and 70 cm, FSK 9600 on 70 cm, squelch in FM; everything else only in the emulator | not yet run on a real radio, only in the emulator |
 
 **Caution with the V1:** it is not well suited to decoding AFSK directly; better use the Paxon sound modem.

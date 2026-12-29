@@ -30,12 +30,13 @@ static uint8_t entered;
 /* -------------------------------------------------------------------- menu ---- */
 
 enum {
-    M_MODE, M_POWER, M_WIDTH, M_SHIFT, M_SPEAKER, M_SQUELCH, M_CTCSS, M_LEVEL, M_TWIST, M_FSK_DEV,
-    M_LIGHT, M_COUNT
+    M_MODE, M_POWER, M_WIDTH, M_SHIFT, M_SPEAKER, M_SQUELCH, M_CTCSS, M_SOUND, M_LEVEL, M_TWIST,
+    M_FSK_DEV, M_LIGHT, M_COUNT
 };
 static const char *const menu_name[M_COUNT] = {
     "Mode", "Power", "Bandwidth", "Shift", "Speaker", "Squelch (FM)", "CTCSS (FM)",
-    "AFSK1k2 level", "AFSK1k2 twist", "FSK9k6 deviation", "Light",
+    "Soundmodem level", "AFSK1k2 level", "AFSK1k2 twist",
+    "FSK9k6 deviation", "Light",
 };
 static bool menu, editing;
 static uint8_t item;
@@ -53,7 +54,16 @@ static int power_index(void)
 
 static const char *mode_name(void)
 {
-    return settings.mode == MODE_FSK ? "FSK 9600" : settings.mode == MODE_FM ? "FM" : "AFSK 1200";
+    switch (settings.mode) {
+    case MODE_FSK:
+        return "FSK 9600";
+    case MODE_FM:
+        return "FM voice";
+    case MODE_SOUND:
+        return "Soundmodem";
+    default:
+        return "AFSK 1200";
+    }
 }
 
 static char *put_ctcss(char *o)
@@ -88,6 +98,9 @@ static void value_text(unsigned i, char *o)
     case M_CTCSS:
         put_ctcss(o);
         break;
+    case M_SOUND:
+        put_num(o, settings.sound_level, 1, 0);
+        break;
     case M_LEVEL:
         put_num(o, settings.afsk_level, 1, 0);
         break;
@@ -116,9 +129,11 @@ static void change(unsigned i, int d)
 {
     switch (i) {
     case M_MODE: {
-        static const uint8_t modes[3] = {MODE_AFSK, MODE_FSK, MODE_FM};
-        int m = settings.mode == MODE_AFSK ? 0 : settings.mode == MODE_FSK ? 1 : 2;
-        settings.mode = modes[turn(m, d, 3)];
+        static const uint8_t modes[4] = {MODE_AFSK, MODE_FSK, MODE_FM, MODE_SOUND};
+        int m = 0;
+        while (m < 3 && modes[m] != settings.mode)
+            m++;
+        settings.mode = modes[turn(m, d, 4)];
         tnc_radio_changed();
         break;
     }
@@ -145,6 +160,9 @@ static void change(unsigned i, int d)
         break;
     case M_CTCSS:
         settings.ctcss = (uint8_t)turn(settings.ctcss, d, CTCSS_TONES + 1);
+        break;
+    case M_SOUND:
+        settings.sound_level = (uint8_t)clamp(settings.sound_level + d, 1, SOUND_LEVELS);
         break;
     case M_LEVEL:
         settings.afsk_level = (uint8_t)clamp(settings.afsk_level + d, 10, 127);
@@ -195,7 +213,7 @@ static void draw_main(void)
     char s[24], *o;
 
     lcd_text(0, 0, mode_name());
-    lcd_text(67, 0, !usb_connected() ? "" : tnc_host_alive() ? "HOST" : "USB");
+    lcd_text(settings.mode == MODE_SOUND ? 71 : 67, 0, !usb_connected() ? "" : tnc_host_alive() ? "HOST" : "USB");
     put_str(put_num(s, (int32_t)radio_battery() / 10, 1, 1), "V");
     lcd_text(100, 0, s);
     lcd_text(0, 1, "Paxon-Modem");
@@ -240,13 +258,13 @@ static void draw_main(void)
         }
     }
 
-    if (settings.mode != MODE_FM) {
+    if (settings.mode != MODE_FM && settings.mode != MODE_SOUND) {
         o = put_num(put_str(s, "RX "), (int32_t)(radio_stats.received % 100000u), 1, 0);
         o = put_num(put_str(o, " TX "), (int32_t)(radio_stats.sent % 100000u), 1, 0);
         *o = 0;
         lcd_text(0, 5, s);
         lcd_text(0, 6, radio_stats.calls);
-    } else if (settings.ctcss) {
+    } else if (settings.ctcss && settings.mode == MODE_FM) {
         put_ctcss(put_str(s, "CTCSS "));
         lcd_text(0, 5, s);
     }

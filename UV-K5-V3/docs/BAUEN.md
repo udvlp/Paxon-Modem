@@ -207,7 +207,9 @@ liefen bisher nur im Emulator. Reihenfolge, die am wenigsten riskiert:
 4. Senden AFSK 1200 an einem Dummyload, `Power` auf `Minimum`; Frequenz, Hub (`AFSK1k2 level`) und Leistung
    messen.
 5. Sprechfunk FM am Dummyload: Hub von Sprache, Rufton und CTCSS (üblich 0,3–0,7 kHz), Klang im Lautsprecher.
-6. Senden FSK 9600: [Hinweise](BEDIENUNG.md#senden-mit-9600-baud).
+6. Modus `Soundmodem` am Dummyload: Frequenzgang und Hub beim Senden (`Soundmodem level`), Frequenzgang beim Empfang. Die
+   Werte in `sound_setup` stammen vom BK4819.
+7. Senden FSK 9600: [Hinweise](BEDIENUNG.md#senden-mit-9600-baud).
 
 ## Speicher
 

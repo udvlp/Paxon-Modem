@@ -70,7 +70,7 @@ static void check(settings_t *s)
     }
     if (s->shift < -50000000 || s->shift > 50000000)
         s->shift = 0;
-    if (s->mode != MODE_FSK && s->mode != MODE_FM)
+    if (s->mode != MODE_FSK && s->mode != MODE_FM && s->mode != MODE_SOUND)
         s->mode = MODE_AFSK;
     if (s->afsk_level < 10u || s->afsk_level > 127u)
         s->afsk_level = 66;
@@ -82,6 +82,8 @@ static void check(settings_t *s)
         s->squelch = 3;
     if (s->ctcss > CTCSS_TONES)
         s->ctcss = 0;
+    if (s->sound_level < 1u || s->sound_level > SOUND_LEVELS) /* 0: saved by a version up to 1.6 */
+        s->sound_level = 16;
     if (s->light > LIGHT_ON)
         s->light = LIGHT_AUTO;
     s->narrow = s->narrow == 1u;
