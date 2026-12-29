@@ -29,7 +29,8 @@ das Modem im Funkchip erkannt hat, und das kann G3RUH nicht. Der Weg dafür ist 
 [quansheng-packet](https://github.com/M0LTE/quansheng-packet): der Modus `Soundmodem` und ein Modem
 am PC ([Bedienung](docs/BEDIENUNG.md#9600-baud-mit-soundmodem)).
 
-**Stand:** Noch **auf keinem echten Gerät gelaufen**, nur im Emulator gegen Paxons eigene Treiber. Wie gut
+**Stand:** Läuft bei einem Benutzer auf einem echten UV-K5(8) und empfängt dort AFSK 1200. Alles andere ist **nur im
+Emulator geprüft**, gegen Paxons eigene Treiber. Wie gut
 der Empfang ist, muss das Gerät zeigen ([was offen ist](docs/BAUEN.md#der-erste-test-am-gerät)).
 
 - [Bauen, testen, flashen](docs/BAUEN.md)

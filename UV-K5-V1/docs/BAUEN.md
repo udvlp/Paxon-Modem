@@ -92,7 +92,7 @@ Der Weg ist hier nicht an einem Gerät ausprobiert.
 
 ## Der erste Test am Gerät
 
-Nichts davon ist bisher am Gerät geprüft. Reihenfolge, die am wenigsten riskiert:
+Bisher gibt es nur einen Bericht, dass der Empfang im Grundsatz geht, keine Messwerte. Reihenfolge, die am wenigsten riskiert:
 
 1. Anzeige, Tasten, Akkuspannung (mit einem Messgerät vergleichen).
 2. Verbindung: Paxon mit Gerätetyp PR430 am COM-Port des Kabels, `HOST` erscheint oben im Display. Bleibt es

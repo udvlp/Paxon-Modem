@@ -36,9 +36,9 @@ target_include_directories(${NAME} PRIVATE src/drv src/app ${V3}/modem)
 target_include_directories(${NAME} SYSTEM PRIVATE vendor/bsp vendor/cmsis)
 target_compile_definitions(${NAME} PRIVATE
     ARMCM0
-    FIRMWARE_VERSION="1.7" # also in build.ps1 (packed image) and docs/BEDIENUNG.md
-    VERSION_TEXT="UV-K5-V1 6PACK 1.7"
-    BACKUP_NAME="UV-K5-V1 1.7"
+    FIRMWARE_VERSION="1.8" # also in build.ps1 (packed image) and docs/BEDIENUNG.md
+    VERSION_TEXT="UV-K5-V1 6PACK 1.8"
+    BACKUP_NAME="UV-K5-V1 1.8"
     # nothing can hold the host back: all it sends in one go (8 KB) has to fit
     TXQ_SIZE=8192u
 )
