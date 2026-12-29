@@ -1044,7 +1044,7 @@ fn calibration_can_be_backed_up() {
     s.stat_reset();
     let (number, rest) = tool_answer(&after_6pack(s.tool(0x0514, &[1, 2, 3, 4], 100)));
     assert_eq!((number, rest.len()), (0x0515, 36));
-    assert_eq!(&rest[..16], b"UV-K5-V3 1.7\0\0\0\0");
+    assert_eq!(&rest[..16], b"UV-K5-V3 1.8\0\0\0\0");
     for (step, wait) in [(16u8, 20), (128, 60)] {
         for from in [(0x1E00u32, 0x2000u32, 0x10000u32), (0xB000, 0xB200, 0x10000)] {
             for at in (from.0..from.1).step_by(step as usize) {

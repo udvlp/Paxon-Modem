@@ -12,7 +12,7 @@ Die beiden Geräte haben verschiedene Prozessoren; jede Firmware läuft nur auf 
 
 | | [UV-K5 V3](UV-K5-V3/README.md) | [UV-K5 V1](UV-K5-V1/README.md) |
 |---|---|---|
-| Aktuelle Version | 1.7 | 1.8 (Vorabversion) |
+| Aktuelle Version | 1.8 | 1.8 (Vorabversion) |
 | Prozessor, Funkchip | PY32F071, BK4829 | DP32G030, BK4819 |
 | Anschluss an den PC | USB-C | serielles Programmierkabel an der Kenwood-Buchse |
 | AFSK 1200 | Empfang und Senden | Senden; Empfang mit Einschränkung (siehe unten) |
