@@ -137,7 +137,8 @@ Gemessen am BK4829 eines V3:
 - Der Interrupt des FIFO kommt manchmal 1 ms später noch einmal, 5-mal in 42 s. Wer dann liest, bekommt vier Worte, die
   keine sind. Löscht man ihn nach dem Lesen ein zweites Mal, blieb er in weiteren 42 s aus.
 
-Am BK4819 des V1 ist beides noch nicht geprüft.
+An einem echten V1 (BK4819) kommen mit beiden Änderungen sieben Frames am Stück an; vorher setzte DCD dort nach dem 2. oder
+3. Frame aus. Die Länge der Frames ist nicht bekannt, und einzeln gemessen ist am BK4819 keiner der beiden Punkte.
 
 ## Speicher
 
