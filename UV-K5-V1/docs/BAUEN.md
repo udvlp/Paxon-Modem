@@ -110,18 +110,34 @@ an. Beim [V3](../../UV-K5-V3/docs/BAUEN.md#messwerte-mit-1200-baud) (BK4829) lie
 ersten Frame nach einer Pause; ob der BK4819 das auch tut, ist nicht gemessen. Im Modus `Soundmodem` bleibt sie an wie bei
 quansheng-packet.
 
-Der Empfang ist der unsicherste Punkt. Andere haben mit dem FSK-Empfänger dieser Chipfamilie gemessen: mit
-einer Abtastung je Bit kam nur ein kleiner Teil der Frames an, mit zwei (Voreinstellung hier) 5 bis 7 von 10
-([Open-UV5R-Mini, PR 175](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/pull/175), verwandter Chip in einem
-anderen Gerät). Das waren kurze Testframes von etwa 30 Bytes; lange Frames dürften deutlich schlechter
-durchkommen.
+Der Empfang ist der unsicherste Punkt. Der FSK-Empfänger im Funkchip entscheidet über die Bits, ein besserer Dekoder für
+AX.25 holt aus falschen nicht mehr heraus. Was andere gemessen haben:
 
-Die falschen Bits entstehen im Funkchip, ein besserer Dekoder für AX.25 holt aus seinen Daten nicht mehr
-heraus. Was hilft, ist **FX.25** beim Sender: Es hängt Prüfbytes an, mit denen die Firmware falsche Bytes
-korrigiert, und bleibt für Stationen ohne FX.25 lesbar. An Bitfolgen, die andere von einem echten Chip
-aufgezeichnet haben (dieselben kurzen Testframes, zwei Sender, 20 Frames), findet der Code dieser Firmware
-ohne FX.25 10 Frames, mit FX.25 14. Mehr als 239 Bytes (mit FCS und Stopfbits) passen in keinen Block, solche
-Frames gehen als normales AX.25 hinaus.
+- **BK4829** (Chip des V3, in einem anderen Gerät), zwei Abtastungen je Bit wie hier voreingestellt: 5 bis 7 von 10 kurzen
+  Testframes ([Open-UV5R-Mini, PR 175](https://github.com/MegaTheLEGEND/Open-UV5R-Mini/pull/175)). Nachgerechnet an den
+  Aufnahmen dort: Von 20 Frames kamen 10 an, und in etwa 5 der übrigen sind nur Worte falsch, die zu spät oder doppelt aus dem
+  FIFO gelesen wurden.
+- **BK4819** in einem echten V1, eine Abtastung je Bit: starkes Signal 4 von 5, ein Digipeater in 3 km Entfernung 12 % falsche
+  Bits und kein Frame
+  ([5B4ANU](https://github.com/Slayingripper/5B4ANU-UV-K5-Firmware/blob/main/APRS_RX_DEBUG_LOG.md)).
+
+Gegen falsche Bits hilft **FX.25** beim Sender: Es hängt Prüfbytes an, mit denen die Firmware falsche Bytes korrigiert, und
+bleibt für Stationen ohne FX.25 lesbar. Auf den 20 Frames der Aufnahmen findet der Code dieser Firmware ohne FX.25 10 Frames,
+mit FX.25 14. Mehr als 239 Bytes (mit FCS und Stopfbits) passen in keinen Block, solche Frames gehen als normales AX.25
+hinaus.
+
+### Das Empfangsfenster
+
+Nach einem Sync-Wort liefert der Chip höchstens 1024 Worte, bei zwei Abtastungen je Bit 6,8 s; danach muss er neu gestartet
+werden, und der laufende Frame ist verloren. Bis Version 1.7 traf das lange Durchgänge, etwa ab dem 3. Frame mit 240 Bytes.
+Gemessen am BK4829 eines V3:
+
+- Der Zähler hat 11 Bits, läuft über, und das Fenster endet nur, wenn er **genau** die Länge in `REG_5D` erreicht. Wer sie
+  rechtzeitig zwischen 2048 und 1024 Bytes wechselt, empfängt ohne Ende (geprüft: 42 s, ohne dass ein Wort fehlte).
+- Der Interrupt des FIFO kommt manchmal 1 ms später noch einmal, 5-mal in 42 s. Wer dann liest, bekommt vier Worte, die
+  keine sind. Löscht man ihn nach dem Lesen ein zweites Mal, blieb er in weiteren 42 s aus.
+
+Am BK4819 des V1 ist beides noch nicht geprüft.
 
 ## Speicher
 

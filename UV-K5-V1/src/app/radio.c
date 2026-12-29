@@ -47,7 +47,13 @@
 #define FSK_END    0x2000u
 #define FULL_WORDS 4u /* in the FIFO: the interrupt; */
 #define FIFO_WORDS 8u /* it holds no more */
-#define WINDOW     1024u /* words after a sync word, the most the chip can: 6.8 or 13.6 s */
+/* The chip ends a window when its counter of the words reaches the length, which takes at most WINDOW of them:
+ * 6.8 or 13.6 s. Then the frame on the air is lost. But it looks for the very number: the counter starts over
+ * at WINDOW, and a length that it has passed already ends nothing. So the length changes in time between the
+ * two halves, and the window lasts as long as there is something to hear. Measured with a BK4829. */
+#define WINDOW     1024u
+#define CHANGE     88u /* words after the length has been passed: neither too early nor too late */
+#define AGAIN_MS   5u    /* the next words take longer, even when this loop was late by 20 ms */
 #define SILENCE_MS 120u  /* no words: it has stopped, although the window is not over */
 /* A new window begins, with nothing on the air, before the old one ends in the middle of a frame. */
 #define OLD_2X_MS  2000u
@@ -72,6 +78,7 @@ static bool twice, synced;
 static uint8_t stream;     /* the next sample goes there */
 static uint32_t samples;
 static uint32_t words;     /* of this window */
+static uint32_t length;    /* where it ends: WINDOW or half of it */
 static uint32_t sync_at, word_at, quiet_at, irq_at;
 static uint32_t same_at;   /* the last good frame, in samples, */
 static uint16_t same_len, same_fcs;
@@ -216,10 +223,17 @@ static void set_dcd(bool on)
     tnc_dcd(on);
 }
 
+static void fsk_length(uint32_t n)
+{
+    length = n;
+    n = 2u * n - 1u; /* bytes */
+    bk_write(0x5D, (uint16_t)((n & 0xFFu) << 8 | n >> 8 << 5));
+}
+
 /* Waits for the next sync word. */
 static void fsk_arm(void)
 {
-    uint16_t length = twice ? 0 : 0x0068; /* sync word of 2 or 4 bytes */
+    uint16_t sync = twice ? 0 : 0x0068; /* sync word of 2 or 4 bytes */
     hdlc_rx_init(&rx[0]);
     hdlc_rx_init(&rx[1]);
     fx25_rx_init(&fx[0]);
@@ -227,8 +241,9 @@ static void fsk_arm(void)
     stream = 0;
     synced = false;
     words = 0;
-    bk_write(0x59, 0x4000u | length); /* FIFO empty */
-    bk_write(0x59, 0x1000u | length);
+    fsk_length(WINDOW);
+    bk_write(0x59, 0x4000u | sync); /* FIFO empty */
+    bk_write(0x59, 0x1000u | sync);
 }
 
 /* The sync word is a flag, up to its last bit: a frame may begin right behind it. */
@@ -264,7 +279,6 @@ static void fsk_start(void)
         bk_write(0x5B, 0xFEFE);
     }
     bk_write(0x5C, 0xAA30); /* no CRC */
-    bk_write(0x5D, (uint16_t)(((2u * WINDOW - 1u) & 0xFFu) << 8 | (2u * WINDOW - 1u) >> 8 << 5));
     bk_write(0x5E, (64u << 3) | FULL_WORDS);
     bk_write(0x3F, FSK_SYNC | FSK_FULL | FSK_END);
     fsk_arm();
@@ -351,7 +365,7 @@ static void fsk_correct(void)
 
 static void fsk_words(unsigned n)
 {
-    while (n-- && words < WINDOW) {
+    while (n--) {
         /* the low byte first, of each the high bit */
         uint16_t w = bk_read(0x5F);
         words++;
@@ -359,6 +373,18 @@ static void fsk_words(unsigned n)
             fsk_sample((w >> (i < 8u ? 7u - i : 23u - i)) & 1u);
     }
     word_at = now;
+    uint32_t at = words % WINDOW;
+    if (length == WINDOW && at >= WINDOW / 2u + CHANGE)
+        fsk_length(WINDOW / 2u);
+    else if (length != WINDOW && at >= CHANGE && at < WINDOW / 2u)
+        fsk_length(WINDOW);
+}
+
+/* What is left in the FIFO at the end. */
+static void fsk_rest(void)
+{
+    uint32_t n = (length - words) % WINDOW;
+    fsk_words(n < FIFO_WORDS ? n : FIFO_WORDS);
 }
 
 static void fsk_poll(void)
@@ -372,10 +398,15 @@ static void fsk_poll(void)
         uint16_t what = bk_read(0x02);
         if (what & FSK_SYNC)
             fsk_synced();
-        if (what & FSK_FULL)
+        /* Now and then the chip tells of the same words again, probably because they still lay there when the
+         * interrupt was cleared: four that are none would spoil the frame. */
+        if ((what & FSK_FULL) && (words == 0u || now - word_at >= AGAIN_MS)) {
             fsk_words(FULL_WORDS);
+            bk_write(0x02, 0);
+            what |= bk_read(0x02) & FSK_END;
+        }
         if (what & FSK_END) {
-            fsk_words(FIFO_WORDS);
+            fsk_rest();
             fsk_arm();
         }
     }

@@ -824,7 +824,8 @@ fn receives_fx25_without_a_pause() {
     assert!(s.received.len() >= 2 && s.received.iter().all(|r| f.contains(r) && *r != f[1]));
 }
 
-/// The longest frame, and one right after the other: longer than one window of the chip.
+/// The longest frame, and one right after the other, 27 s: the window of the chip, 6.8 s, has to go on. All the while
+/// the interrupt of its FIFO comes twice now and then.
 #[test]
 fn receives_long_transmissions() {
     let mut s = start(on(438_300_000, Mode::Afsk), Memory::Factory);
@@ -834,9 +835,24 @@ fn receives_long_transmissions() {
         s.air_send(&f[i as usize]);
     }
     s.run(30_000);
-    // the chip ends its window after 6.8 s, whatever is on the air: some of them it costs a frame
-    println!("{} of 10 frames", s.received.len());
-    assert!(s.received.len() >= 6 && s.received.iter().all(|r| f.contains(r)));
+    same(&s.received, &f);
+    println!("{} interrupts came twice", s.stat(9));
+    assert!(s.stat(9) > 0);
+}
+
+/// Seven frames in a row as with Maxframe 7, whatever part of the window noise has used up before.
+#[test]
+fn receives_seven_frames_in_a_row() {
+    for run in 0..8 {
+        let mut s = start(on(438_300_000, Mode::Afsk), Memory::Factory);
+        s.run(run * 270);
+        let f = frames(7, 230);
+        for f in &f {
+            s.air_send(f);
+        }
+        s.run(15_000);
+        same(&s.received, &f);
+    }
 }
 
 /// 28 frames of 230 bytes at once, more than there is room for: nothing stops the host. What did

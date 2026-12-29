@@ -163,14 +163,16 @@ static bool bk_receiving(void) { return bk[0x30] == 0xBFF1 && (bk[0x33] & 0x40);
 static bool bk_hears(void) { return bk_receiving() && air_on && (!air_only || bk_freq() == air_only); }
 
 /* The FSK receiver as others have measured it: until the sync word its clock follows the edges, then
- * it runs free; now and then noise passes for a sync word. */
+ * it runs free; now and then noise passes for a sync word. Measured with the BK4829 of a UV-K5 V3: the
+ * receiver ends when its counter of 11 bits meets the length of REG_5D, and only then, so another length
+ * written on the way counts; now and then the interrupt for words in the FIFO comes twice, there once in 300 times. */
 static struct {
     bool on, synced;
     double next, slip; /* of the sample, cycles */
     uint32_t sr, bits, words;
     uint16_t fifo[8];
     uint32_t n;
-    uint32_t noise_syncs, syncs;
+    uint32_t noise_syncs, syncs, twice;
     uint16_t found; /* the sync word, REG_0B */
 } m;
 
@@ -250,7 +252,7 @@ static void fsk_run(void)
         if (m.n == (bk[0x5E] & 7u))
             irq_set(0x1000);
         uint32_t bytes = (bk[0x5D] >> 8 | (bk[0x5D] >> 5 & 7u) << 8) + 1u;
-        if (++m.words * 2 >= bytes) {
+        if ((++m.words * 2 - bytes) % 2048 == 0) {
             m.on = false;
             irq_set(0x2000);
             return;
@@ -274,6 +276,10 @@ static void bk_put(uint32_t reg, uint16_t v)
     if (reg == 0x02) {
         irq_read = irq;
         irq = 0;
+        if (m.n && m.n >= (bk[0x5E] & 7u) && uniform() < 0.005) {
+            irq_set(0x1000);
+            m.twice++;
+        }
     }
     if (reg == 0x59)
         fsk_control(v);
@@ -1315,7 +1321,8 @@ void emu_lcd(uint8_t *to)
 }
 /* 0 longest main loop round (us), 1 longest interrupt (cycles), 2 stack used (bytes), 3 highest PA
  * bias, 4 EEPROM writes, 5 shortest half clock at the BK4819 (ns), 6 sync words of the FSK receiver,
- * 7 those from noise, 8 share of the time asleep since emu_stat_reset (per mille) */
+ * 7 those from noise, 8 share of the time asleep since emu_stat_reset (per mille),
+ * 9 interrupts of the FIFO that came twice */
 uint32_t emu_stat(int i)
 {
     switch (i) {
@@ -1327,6 +1334,7 @@ uint32_t emu_stat(int i)
     case 5: return min_scl * 1000 / 48;
     case 6: return m.syncs;
     case 7: return m.noise_syncs;
+    case 9: return m.twice;
     default: return cyc > slept_since ? (uint32_t)(slept * 1000 / (cyc - slept_since)) : 0;
     }
 }
