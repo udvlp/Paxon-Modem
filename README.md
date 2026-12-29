@@ -10,9 +10,10 @@ The detailed documentation linked below is in German; the texts on the radio's d
 
 ## Which variant
 
-The two radios have different processors; each firmware runs only on its own.
+The two radios have different processors; each firmware runs only on its own. The **UV-K1** is identical to the UV-K5 V3 and
+runs its firmware.
 
-| | [UV-K5 V3](UV-K5-V3/README.md) | [UV-K5 V1](UV-K5-V1/README.md) |
+| | [UV-K5 V3, UV-K1](UV-K5-V3/README.md) | [UV-K5 V1](UV-K5-V1/README.md) |
 |---|---|---|
 | Current version | 1.8 | 1.8 (pre-release) |
 | Processor, radio chip | PY32F071, BK4829 | DP32G030, BK4819 |

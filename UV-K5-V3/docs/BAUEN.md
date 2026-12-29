@@ -33,7 +33,7 @@ so verhält, zeigt erst das Gerät. Paxon NT muss in `..\..\Paxon-NT` liegen, so
 
 ## Flashen
 
-Nur für den **UV-K5 V3** (Prozessor PY32F071). Ältere UV-K5 haben einen anderen.
+Nur für den **UV-K5 V3** und das baugleiche **UV-K1** (Prozessor PY32F071). Ältere UV-K5 haben einen anderen.
 
 1. **Kalibrierung sichern**, am besten solange die bisherige Firmware noch läuft:
    https://armel.github.io/uvstudio/#dump-calib (Chrome oder Edge). Mit dieser Firmware geht es ab Version

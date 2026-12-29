@@ -8,9 +8,10 @@ Soundkarte, keine PTT-Leitung. Mit dem Gerätetyp 6PACK gehen die Daten auch ohn
 
 ## Welche Variante
 
-Die beiden Geräte haben verschiedene Prozessoren; jede Firmware läuft nur auf ihrem.
+Die beiden Geräte haben verschiedene Prozessoren; jede Firmware läuft nur auf ihrem. Das **UV-K1** ist baugleich mit dem
+UV-K5 V3 und läuft mit dessen Firmware.
 
-| | [UV-K5 V3](UV-K5-V3/README.md) | [UV-K5 V1](UV-K5-V1/README.md) |
+| | [UV-K5 V3, UV-K1](UV-K5-V3/README.md) | [UV-K5 V1](UV-K5-V1/README.md) |
 |---|---|---|
 | Aktuelle Version | 1.8 | 1.8 (Vorabversion) |
 | Prozessor, Funkchip | PY32F071, BK4829 | DP32G030, BK4819 |
