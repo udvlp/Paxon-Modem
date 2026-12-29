@@ -185,6 +185,15 @@ void lcd_invert(unsigned x, unsigned line, unsigned w)
     }
 }
 
+void lcd_down(unsigned line, unsigned n, bool inverted)
+{
+    for (unsigned x = 0; x < LCD_W; x++) {
+        unsigned v = (unsigned)fb[line][x] << n ^ (inverted ? 0x1FFu << (n - 1u) : 0);
+        fb[line][x] = (uint8_t)v;
+        fb[line + 1u][x] |= (uint8_t)(v >> 8);
+    }
+}
+
 void lcd_rule(unsigned line)
 {
     for (unsigned x = 0; x < LCD_W; x++)

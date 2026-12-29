@@ -193,17 +193,16 @@ static void draw_menu(void)
     lcd_text(93, 0, s);
     lcd_rule(0);
     unsigned first = item < 3u ? 0 : item > M_COUNT - 3u ? M_COUNT - 5u : item - 2u;
-    for (unsigned l = 0; l < 5u; l++) {
-        lcd_text(6, l + 2u, menu_name[first + l]);
-        if (first + l == item) {
-            value_text(item, s);
-            lcd_invert(0, l + 2u, LCD_W);
-            lcd_text(0, 7, editing ? "> " : "= ");
-            lcd_text(12, 7, s);
-            if (editing)
-                lcd_invert(0, 7, LCD_W);
-        }
+    /* 9 pixels each instead of 8, so that the inverted one touches no other; from below, as they move down */
+    for (unsigned l = 5; l-- > 0u;) {
+        lcd_text(6, l + 1u, menu_name[first + l]);
+        lcd_down(l + 1u, l + 2u, first + l == item);
     }
+    value_text(item, s);
+    lcd_text(0, 7, editing ? "> " : "= ");
+    lcd_text(12, 7, s);
+    if (editing)
+        lcd_invert(0, 7, LCD_W);
 }
 
 /* ------------------------------------------------------------------ screen ---- */

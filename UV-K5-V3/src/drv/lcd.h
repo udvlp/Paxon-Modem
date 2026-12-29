@@ -24,6 +24,8 @@ unsigned lcd_text(unsigned x, unsigned line, const char *s);
 /* Big digits on two lines; '.', '-', ' ' and digits. */
 unsigned lcd_big(unsigned x, unsigned line, const char *s);
 void lcd_invert(unsigned x, unsigned line, unsigned w);
+/* Moves a line down by n pixels, 1 to 7, over what the next one shows; inverted with one more row above it. */
+void lcd_down(unsigned line, unsigned n, bool inverted);
 /* A line across at the lower edge of `line`. */
 void lcd_rule(unsigned line);
 /* A bar of w pixels, filled to `on`. */
