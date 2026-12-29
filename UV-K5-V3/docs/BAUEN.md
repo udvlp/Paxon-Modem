@@ -113,8 +113,9 @@ Was dafür nötig war:
 
 Aufgezeichnet und verstellt wurde das alles mit den [Messbefehlen](PROTOKOLL.md#messbefehle).
 
-Nicht gemessen sind der absolute Hub (die Skala von `FSK9k6 deviation` ist geschätzt), Bandbreite und
-Nebenaussendungen, der Betrieb mit anderen Gegenstationen und 2 m.
+Nicht gemessen sind der absolute Hub (die Skala von `FSK9k6 deviation` ist geschätzt), die Bandbreite, der Betrieb mit
+anderen Gegenstationen und die Übertragung auf 2 m. Zu den Nebenaussendungen gibt es erste Werte, siehe
+[Oberwellen](#oberwellen).
 
 ## Messwerte mit 1200 Baud
 
@@ -133,6 +134,20 @@ Richtungen zusammen 400 von 400, mit 250 Bytes 100 von 100.
   `REG_2B` auf beiden Seiten. An einem schwachen Signal war kein anderer Wert von `REG_43` besser als
   `3028`; `7E2C` von FSK ist deutlich schlechter.
 - **Verstärkung des Empfängers:** Fest eingestellt bringt sie hier nichts, sie regelt weiter selbst.
+
+## Oberwellen
+
+Ein Funkamateur hat ein UV-K5 V3 mit Version 1.6 am Spektrumanalysator gemessen, Abstand zur Grundwelle:
+
+| | 2 m | 70 cm |
+|---|---|---|
+| 2. Harmonische | −45 dB | −45 dB |
+| 3. Harmonische, AFSK 1200 | −51 dB | nicht gemessen |
+| 3. Harmonische, FSK 9600 | −53 dB | nicht gemessen |
+
+Laut derselben Quelle haben andere mit der Originalfirmware dasselbe gemessen. Die Werte sind vorläufig: Das passende
+Dämpfungsglied fehlte, die Messung wird wiederholt. Die Sendeleistung ist nicht bekannt. Über die Bandbreite nah am Träger
+sagen sie nichts.
 
 ## Messwerte des Squelch
 

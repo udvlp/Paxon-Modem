@@ -125,7 +125,9 @@ Die beiden Tongeneratoren des Funkchips stehen dabei still, 180° auseinander, u
 Wechsel der Leitung schaltet um, welcher zu hören ist. Frames zwischen zwei UV-K5 V3 kommen damit in beide Richtungen an
 ([Messwerte](BAUEN.md#messwerte-mit-9600-baud)).
 
-Hub, Bandbreite und Nebenaussendungen hat noch niemand gemessen. Die Skala von `FSK9k6 deviation` ist geschätzt.
+Hub und Bandbreite hat noch niemand gemessen. Die Skala von `FSK9k6 deviation` ist geschätzt. Bei den Oberwellen liegt nach
+einer ersten, vorläufigen Messung die 2. Harmonische 45 dB unter der Grundwelle, die 3. auf 2 m mit FSK 9600 53 dB
+([Messwerte](BAUEN.md#oberwellen)).
 
 **TXDELAY:** Zwischen zwei UV-K5 V3 mit Version 1.3 genügen 60 ms, bei 9600 wie bei 1200 Baud. Andere Gegenstationen
 können mehr brauchen. Kürzer als 38 ms (1200 Baud: 54 ms) wird es nie: So lange brauchen Sender und erste Flags.
