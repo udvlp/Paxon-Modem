@@ -23,6 +23,25 @@ lassen und die Frequenz am Gerät eintippen; Paxon zeigt dann keine an
 Weil der Rechner beim Senden über das USB-Kabel an der Antenne hängt, gehört ein Ferrit ans Kabel;
 eine abgesetzte Antenne ist besser als die aufgesteckte.
 
+### Schlechter Empfang durch das USB-Kabel
+
+Über das Kabel kommen Störungen ins Gerät, die schwache Signale zudecken. Im Projekt von F4HWN hat das
+[jemand gemessen](https://github.com/armel/uv-k1-k5v3-firmware-custom/issues/861), an einem UV-K5 V3 auf 2 m im Freien, mit
+einem Smartphone statt eines PCs und mit der Firmware von F4HWN. Ohne Kabel lag das Rauschen bei −139 dBm:
+
+| Ursache | Rauschen |
+|---|---|
+| Laden über das Kabel | etwa −92 dBm |
+| der Rechner wartet ständig auf Daten, wie Paxon | −83 dBm, mit Ferriten −115 dBm |
+| nur das Kabel | etwa 13 dB mehr |
+
+Mit dieser Firmware ist es noch nicht gemessen. Zum Prüfen `FM voice` einstellen und die Feldstärke unten im Display ohne
+Signal ablesen, einmal mit und einmal ohne Kabel. Steigt sie mit Kabel deutlich, helfen:
+
+- Ferrite an beiden Enden des Kabels
+- ein Datenkabel ohne 5-V-Ader, dann lädt der Rechner das Gerät nicht (dort liefen die Daten auch so)
+- eine abgesetzte Antenne, weit weg von Rechner und Kabel
+
 ## Anzeige
 
 Die Texte auf dem Display sind englisch.

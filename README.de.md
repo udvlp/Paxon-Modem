@@ -35,6 +35,9 @@ Paxon-Soundmodem verwenden. Das Empfangsaudio erreicht dort den Prozessor nicht
    [V3](UV-K5-V3/docs/BEDIENUNG.md#in-paxon-nt), [V1](UV-K5-V1/docs/BEDIENUNG.md#in-paxon-nt).
 4. Die ersten Sendeversuche an einem Dummyload machen, mit der kleinsten Leistung.
 
+**Schlechter Empfang beim V3?** Über das USB-Kabel können starke Störungen ins Gerät kommen. Ferrite am Kabel und eine
+abgesetzte Antenne helfen ([Messwerte und Abhilfe](UV-K5-V3/docs/BEDIENUNG.md#schlechter-empfang-durch-das-usb-kabel)).
+
 Der Sender arbeitet nur in 144–146 und 430–440 MHz.
 
 Kalibrierung sichern und zurückspielen, während diese Firmware läuft (V3 ab 1.1, V1 ab 1.2):

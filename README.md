@@ -40,6 +40,9 @@ example with FX.25 if the other station transmits it.
    [V3](UV-K5-V3/docs/BEDIENUNG.md#in-paxon-nt), [V1](UV-K5-V1/docs/BEDIENUNG.md#in-paxon-nt).
 4. Make the first transmissions into a dummy load, at the lowest power.
 
+**Poor reception with the V3?** The USB cable can carry strong interference into the radio. Ferrites on the cable and a
+remote antenna help ([measurements and remedies, in German](UV-K5-V3/docs/BEDIENUNG.md#schlechter-empfang-durch-das-usb-kabel)).
+
 The transmitter only works in 144–146 and 430–440 MHz.
 
 Backing up and restoring the calibration while this firmware runs (V3 from 1.1, V1 from 1.2):

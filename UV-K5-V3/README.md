@@ -22,6 +22,9 @@ auf 2 m und 70 cm und mit FSK 9600 auf 70 cm, auf 70 cm zwischen zwei Geräten i
 der [Squelch](docs/BAUEN.md#messwerte-des-squelch) geprüft; Senden in FM (mit CTCSS und Rufton) und das Setzen von 2 m
 aus Paxon liefen bisher nur im Emulator gegen Paxons eigene Treiber.
 
+**Schlechter Empfang?** Über das USB-Kabel können starke Störungen ins Gerät kommen; Ferrite und eine abgesetzte Antenne
+helfen ([Messwerte und Abhilfe](docs/BEDIENUNG.md#schlechter-empfang-durch-das-usb-kabel)).
+
 - [Bauen, testen, flashen](docs/BAUEN.md)
 - [Bedienung und Einstellungen in Paxon](docs/BEDIENUNG.md)
 - [Protokoll](docs/PROTOKOLL.md)
