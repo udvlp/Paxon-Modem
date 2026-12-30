@@ -24,7 +24,7 @@ Drei Stufen, ohne Funkgerät:
    gegen die Module der Firmware.
 3. **Fertiges Image** (`tests/paxon/tests/image.rs`): die `.bin` läuft in einem Emulator
    (`tests/paxon/src/emu.c`) mit Prozessor, Timer, USB, Display, Flash, Tasten und den Registern des
-   Funkchips; Paxons Treiber hängt am USB, eine Gegenstation an der Antenne. Displaybilder landen als
+   Funkchips; Paxons Treiber hängt am USB oder am Programmierkabel, eine Gegenstation an der Antenne. Displaybilder landen als
    PBM in `build\screens`.
 
 Der Emulator bildet Funkchip und USB-Teil so ab, wie die Vorlage sie benutzt. Dass der echte Chip sich
@@ -174,6 +174,9 @@ Die Kalibrierung gibt es nur für dieses eine Gerät. Ab Version 1.1 liest und s
 während diese Firmware läuft. Paxon vorher beenden oder den Port schließen, das Gerät normal einschalten und
 anstecken.
 
+Über das Programmierkabel geht es auch. UV Studio benutzt dort 38400 Baud: vorher im Menü `Baud rate` darauf stellen, danach
+wieder auf 57600.
+
 - **Sichern:** https://armel.github.io/uvstudio/#dump-calib, die COM-Schnittstelle des Geräts wählen. Heraus
   kommt `calibration.dat` mit 512 Bytes.
 - **Zurückspielen:** https://armel.github.io/uvstudio/#restore-calib, nur die Sicherung **desselben Geräts**.
@@ -226,6 +229,8 @@ liefen bisher nur im Emulator. Reihenfolge, die am wenigsten riskiert:
 6. Modus `Soundmodem` am Dummyload: Frequenzgang und Hub beim Senden (`Soundmodem level`), Frequenzgang beim Empfang. Die
    Werte in `sound_setup` stammen vom BK4819.
 7. Senden FSK 9600: [Hinweise](BEDIENUNG.md#senden-mit-9600-baud).
+8. [Programmierkabel](BEDIENUNG.md#mit-dem-programmierkabel), USB-C abgezogen: `HOST` erscheint oben im Display, Empfang und
+   Senden wie über USB. In FM darf der Sender nicht angehen, während Paxon läuft, und die PTT muss trotzdem gehen.
 
 ## Speicher
 

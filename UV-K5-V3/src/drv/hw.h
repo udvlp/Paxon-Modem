@@ -19,13 +19,16 @@
 #define SPEAKER_OFF()   (GPIOA->BSRR = 1u << (8 + 16))
 #define FLASHLIGHT_ON()  (GPIOC->BSRR = 1u << 13)
 #define FLASHLIGHT_OFF() (GPIOC->BSRR = 1u << (13 + 16))
-#define PTT_PRESSED()   (!(GPIOB->IDR & (1u << 10)))
 
 extern volatile uint32_t ms_ticks;
 
 void hw_init(void);
 void delay_us(uint32_t us); /* at most some 10 ms */
 void delay_ms(uint32_t ms);
+
+/* The PTT key shares its line with the data from the host (serial.h): pressed when the line is low for
+ * longer than a character. Takes up to that time, a millisecond with 9600 baud. */
+bool ptt_pressed(void);
 
 /* A sample of the audio that adc_battery has taken over, with bit 15; 0: none. */
 extern volatile uint16_t adc_held;

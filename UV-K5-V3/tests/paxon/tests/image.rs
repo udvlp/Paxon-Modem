@@ -1044,7 +1044,7 @@ fn calibration_can_be_backed_up() {
     s.stat_reset();
     let (number, rest) = tool_answer(&after_6pack(s.tool(0x0514, &[1, 2, 3, 4], 100)));
     assert_eq!((number, rest.len()), (0x0515, 36));
-    assert_eq!(&rest[..16], b"UV-K5-V3 1.8\0\0\0\0");
+    assert_eq!(&rest[..16], b"UV-K5-V3 1.9\0\0\0\0");
     for (step, wait) in [(16u8, 20), (128, 60)] {
         for from in [(0x1E00u32, 0x2000u32, 0x10000u32), (0xB000, 0xB200, 0x10000)] {
             for at in (from.0..from.1).step_by(step as usize) {
@@ -1371,4 +1371,192 @@ fn interrupted_restore_loses_nothing() {
         assert!(around(&s) == good);
         assert_eq!(s.paxon.radio(), (438_300_000, 0, Some(Mode::Afsk)));
     }
+}
+
+/// Paxon at the programming cable, nothing at the USB.
+fn cable(want: Radio, nor: Nor, baud: u32) -> Setup<Pr430> {
+    let mut s = Setup::cable(Pr430::new(&params(), want).with_seed(1), nor, baud);
+    s.run(3000);
+    s
+}
+
+/// Item 11 of the menu, `steps` up.
+fn change_baud<P: Protocol>(s: &mut Setup<P>, steps: usize) {
+    s.keys(&[Key::Menu, Key::Up, Key::Up, Key::Menu]);
+    s.keys(&vec![Key::Up; steps]);
+    s.run(300);
+    s.screen("menu-baud");
+    s.keys(&[Key::Exit, Key::Down, Key::Down, Key::Exit]);
+}
+
+/// Everything that goes over the USB goes over the programming cable as well.
+#[test]
+fn cable_works_like_the_usb() {
+    for (mode, noise, ms) in [(Mode::Afsk, 1000.0, 14_000), (Mode::Fsk, 300.0, 5000)] {
+        let mut s = cable(on(438_300_000, mode), Nor::Factory, 57600);
+        assert_eq!(s.paxon.radio(), (438_300_000, 0, Some(mode)));
+        s.air_mode(mode == Mode::Fsk, noise);
+        s.screen("cable");
+        s.stat_reset();
+        let f = frames(5, 200);
+        s.send(&f);
+        s.run(ms);
+        same(&s.heard(), &f);
+        assert_eq!(s.paxon.pending(), (0, 0));
+        for f in &f {
+            s.air_send(f);
+        }
+        s.run(ms);
+        same(&s.received, &f);
+        assert!(s.debug.is_empty(), "{:?}", s.debug);
+        report(&s, "cable");
+        assert!(s.stat(0) < 20_000);
+    }
+}
+
+/// Every rate of the menu with Paxon's 6PACK driver; it is used when the item is left, and kept.
+#[test]
+fn cable_with_every_baud_rate() {
+    for (steps, baud) in [57600, 38400, 19200, 9600].into_iter().enumerate() {
+        let new = || Sixpack::new(&params()).with_seed(1);
+        let mut s = Setup::cable(new(), Nor::Factory, 57600);
+        s.run(1500);
+        assert!(s.paxon.in_sync());
+        if steps > 0 {
+            change_baud(&mut s, steps);
+            s.run(5000);
+            assert!(!s.paxon.in_sync());
+        }
+        drop(s);
+        let mut s = Setup::cable(new(), if steps > 0 { Nor::Kept } else { Nor::Factory }, baud);
+        s.run(1500);
+        assert!(s.paxon.in_sync(), "{baud}");
+        s.air_mode(false, 1000.0);
+        let f = frames(3, 60);
+        s.send(&f);
+        s.run(4000);
+        same(&s.heard(), &f);
+        for f in &f {
+            s.air_send(f);
+        }
+        s.run(4000);
+        same(&s.received, &f);
+    }
+}
+
+/// The serial line cannot hold Paxon back: what finds no room is reported at once, and nobody waits for it.
+#[test]
+fn cable_with_a_full_queue() {
+    let mut s = cable(on(438_300_000, Mode::Afsk), Nor::Factory, 57600);
+    let f = frames(28, 230);
+    s.send(&f);
+    s.run(60_000);
+    let heard = s.heard();
+    println!("{} of 28 frames sent", heard.len());
+    assert!(heard.len() >= 16 && heard.iter().all(|h| f.contains(h)));
+    assert_eq!(s.paxon.pending(), (0, 0));
+    let last = frame(b"after the queue");
+    s.send(std::slice::from_ref(&last));
+    s.run(2000);
+    same(&s.heard(), &[last]);
+}
+
+/// The key and the data of the host share a line: data must not key the transmitter, and the key
+/// works in between.
+#[test]
+fn data_does_not_look_like_the_key() {
+    let mut s = cable(on(145_500_000, Mode::Fm), Nor::Factory, 57600);
+    for baud in [57600, 9600] {
+        if baud == 9600 {
+            change_baud(&mut s, 3);
+            s.host_baud(baud);
+            s.run(2000);
+        }
+        for _ in 0..5 {
+            // refused in FM, but on the line all the same
+            s.send(&[frame(&[0; 300])]);
+            for _ in 0..60 {
+                s.run(10);
+                assert!(!s.keyed());
+            }
+        }
+        assert_eq!(s.paxon.pending(), (0, 0));
+        s.ptt(true);
+        s.run(200);
+        assert!(s.keyed());
+        s.ptt(false);
+        s.run(200);
+        assert!(!s.keyed());
+    }
+}
+
+/// Without a host the line stays silent: a headset may be plugged in.
+#[test]
+fn cable_is_silent_without_a_host() {
+    let mut s = Setup::cable(Pr430::new(&params(), Radio::default()).with_seed(1), Nor::Factory, 57600);
+    assert!(s.run_alone(3000).is_empty());
+    // what the key makes on the line
+    s.raw(&[0, 0xFF, 0x80, 0]);
+    assert!(s.run_alone(3000).is_empty());
+    s.run(2000);
+    assert!(!s.from_radio.is_empty());
+}
+
+/// From the cable to the USB and back, without switching the radio off.
+#[test]
+fn usb_goes_before_the_cable() {
+    let mut s = cable(afsk(), Nor::Factory, 57600);
+    let f = frames(4, 60);
+    s.send(&f[..1]);
+    s.run(2000);
+    s.replug(true);
+    s.run(3000);
+    s.send(&f[1..2]);
+    s.run(2000);
+    s.air_send(&f[3]);
+    s.run(2000);
+    s.bus_silent(false);
+    s.host_baud(57600);
+    s.run(3000);
+    s.send(&f[2..3]);
+    s.run(2000);
+    same(&s.heard(), &f[..3]);
+    same(&s.received, &f[3..]);
+}
+
+/// Over the cable there is no clock to measure the bits of FSK 9600 with: the last one from the USB counts.
+#[test]
+fn cable_keeps_the_clock_of_the_usb() {
+    for off in [-0.009, 0.007] {
+        let ask = |s: &mut Setup<Pr430>, off| {
+            s.clock(off, 0);
+            s.run(1000);
+            let f = frames(7, 250);
+            s.send(&f);
+            s.run(4000);
+            s.heard().iter().filter(|h| f.contains(h)).count()
+        };
+        let mut s = cable(on(438_300_000, Mode::Fsk), Nor::Factory, 57600);
+        println!("clock {off}, never measured: {} of 7 frames", ask(&mut s, off));
+        drop(s);
+        let mut s = start(on(438_300_000, Mode::Fsk), Nor::Factory);
+        s.clock(off, 0);
+        s.run(9000);
+        drop(s);
+        let mut s = cable(on(438_300_000, Mode::Fsk), Nor::Kept, 57600);
+        assert_eq!(ask(&mut s, off), 7);
+    }
+}
+
+/// The calibration can be backed up over the cable too.
+#[test]
+fn calibration_over_the_cable() {
+    let mut s = cable(on(438_300_000, Mode::Afsk), Nor::Factory, 57600);
+    s.run_alone(300);
+    let (number, _) = tool_answer(&after_6pack(s.tool(0x0514, &[1, 2, 3, 4], 100)));
+    assert_eq!(number, 0x0515);
+    let (number, rest) = tool_answer(&s.tool(0x051B, &read_message(0x1E00, 128), 100));
+    assert_eq!(number, 0x051C);
+    let want: Vec<u8> = (0..128).map(|i| s.nor(0x10000 + i)).collect();
+    assert_eq!(rest[4..], want);
 }

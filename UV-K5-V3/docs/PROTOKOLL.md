@@ -1,10 +1,19 @@
-# Protokoll am USB-Anschluss
+# Protokoll am USB-Anschluss und am Programmierkabel
 
 Die Firmware spricht 6PACK mit den Erweiterungen des PR430, so wie Paxon NT sie benutzt. Dieselbe
 Firmware bedient beide Gerätetypen von Paxon: **PR430** (mit Fernsteuerung) und **6PACK** (ohne).
 
 Der Anschluss ist eine virtuelle serielle Schnittstelle (USB CDC, VID 36B7, PID FFFF); die
 eingestellte Geschwindigkeit ist ohne Bedeutung.
+
+Dasselbe Protokoll läuft am **Programmierkabel** (Kenwood-Buchse, 8N1, 57600 Baud, im Menü einstellbar, kein Handshake):
+
+- Dort schweigt das Gerät, bis ein `E8` oder der Anfang eines Pakets zum
+  [Sichern der Kalibrierung](#kalibrierung-sichern-und-zurückspielen) kommt.
+- Solange ein Programm den USB-Port offen hat, werden Bytes vom Programmierkabel verworfen, und alle Antworten gehen an
+  den USB. Danach braucht es dort wieder ein `E8`.
+- Eine volle Sendewarteschlange kann den PC nicht bremsen: Ein Frame, für den kein Platz ist, wird sofort mit `48 A0`
+  gemeldet.
 
 ## Einzelne Bytes
 
@@ -14,7 +23,7 @@ eingestellte Geschwindigkeit ist ohne Bedeutung.
 | `E0` | vom PC | Kalibrierung: 15 s Dauersignal; Antwort `E0` am Ende. Zählt nur zusammen mit dem nächsten `E8`, siehe unten |
 | `80` + Bits | zum PC | Zustand, mindestens alle 500 ms: `08` DCD, `10` ein Frame folgt, `20` ein Frame ist gesendet |
 | `48` | zum PC | ein Frame konnte nicht gesendet werden; danach `A0`, damit er nicht als offen zählt |
-| `58` | zum PC | ein empfangener Frame ging verloren (USB-Puffer voll) |
+| `58` | zum PC | ein empfangener Frame ging verloren (Puffer zum PC voll) |
 
 LED-Bytes und andere Prioritätsbytes vom PC werden angenommen und nicht ausgewertet (LED-Bytes nur nach
 `E0`). Während des Sendens ist DCD aus.
@@ -61,7 +70,7 @@ Alle Zahlen mit dem höchsten Byte zuerst.
 | `03` Leistung | ein Byte | keine |
 | `10` Zustand | – | ungefragt alle 500 ms: S-Wert 0–63 (−125 bis −50 dBm), Mitte `80`, Pegel |
 | `20` Frequenz in Hz | leer: Frage; sonst Empfang (32 Bit, Hz), Ablage (32 Bit mit Vorzeichen, Hz) | dieselbe Form |
-| `21` Version | – | Text, `UV-K5-V3 6PACK 1.8` |
+| `21` Version | – | Text, `UV-K5-V3 6PACK 1.9` |
 
 `20` und `21` sind **eigene Erweiterungen**, die der PR430 nicht kennt: Das Kommando `01` kann 2 m
 nicht ausdrücken. Paxon NT benutzt `20` in der Version **nach 4.0.4045**: Es fragt damit, wenn in den

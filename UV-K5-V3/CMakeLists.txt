@@ -47,6 +47,7 @@ add_executable(${NAME}
     src/drv/font.c
     src/drv/keys.c
     src/drv/usb.c
+    src/drv/serial.c
     src/app/settings.c
     src/app/radio.c
     src/app/ui.c

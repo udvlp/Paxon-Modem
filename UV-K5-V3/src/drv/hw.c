@@ -10,6 +10,7 @@
 #include "py32f071_ll_bus.h"
 #include "py32f071_ll_gpio.h"
 #include "py32f071_ll_rcc.h"
+#include "serial.h"
 
 volatile uint32_t ms_ticks;
 
@@ -79,6 +80,22 @@ static void gpio_init(void)
     LL_GPIO_Init(GPIOC, &init);
     init.Pin = LL_GPIO_PIN_9; /* radio CS */
     LL_GPIO_Init(GPIOF, &init);
+}
+
+bool ptt_pressed(void)
+{
+    /* ten bits: a character with its start bit has at most nine low ones */
+    uint32_t us = 10000000u / serial_baud() + 20u;
+    uint32_t left = us * (CPU_HZ / 1000000u), last = SysTick->VAL;
+    while (!(GPIOB->IDR & (1u << 10))) {
+        uint32_t v = SysTick->VAL;
+        uint32_t d = v <= last ? last - v : last + (SysTick->LOAD + 1u) - v;
+        if (d >= left)
+            return true;
+        left -= d;
+        last = v;
+    }
+    return false;
 }
 
 #define CH_AUDIO   4u /* PA4 */

@@ -13,9 +13,9 @@ Prozessor und Funkchip des UV-K5 V3 und läuft nach dem Bericht eines Anwenders 
 
 | | [UV-K5 V3, UV-K1](UV-K5-V3/README.md) | [UV-K5 V1](UV-K5-V1/README.md) |
 |---|---|---|
-| Aktuelle Version | 1.8 | 1.8 (Vorabversion) |
+| Aktuelle Version | 1.9 | 1.8 (Vorabversion) |
 | Prozessor, Funkchip | PY32F071, BK4829 | DP32G030, BK4819 |
-| Anschluss an den PC | USB-C | serielles Programmierkabel an der Kenwood-Buchse |
+| Anschluss an den PC | USB-C; ab 1.9 auch serielles Programmierkabel an der Kenwood-Buchse (nur im Emulator geprüft) | serielles Programmierkabel an der Kenwood-Buchse |
 | AFSK 1200 | Empfang und Senden | Senden; Empfang mit Einschränkung (siehe unten) |
 | FSK 9600 (G3RUH) | Empfang und Senden | nur mit Soundmodem am PC |
 | FM-Sprechfunk | ja | ja |

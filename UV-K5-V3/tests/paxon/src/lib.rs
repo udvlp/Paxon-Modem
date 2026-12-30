@@ -21,7 +21,8 @@ unsafe extern "C" {
 }
 
 unsafe extern "C" {
-    fn emu_init(image: *const u8, len: u32, nor: i32, dtr: i32);
+    fn emu_init(image: *const u8, len: u32, nor: i32, dtr: i32, baud: u32);
+    fn emu_host_baud(baud: u32);
     fn emu_done();
     fn emu_ms(ms: u32);
     fn emu_error() -> *const std::ffi::c_char;
@@ -93,15 +94,28 @@ impl<P: Protocol> Setup<P> {
         Self::start(paxon, one, false)
     }
 
-    /// The finished firmware in the emulator.
+    /// The finished firmware in the emulator, Paxon at the USB.
     pub fn image(paxon: P, nor: Nor, dtr: bool) -> Self {
+        Self::emulated(paxon, nor, dtr, 0)
+    }
+
+    /// The same with Paxon at the programming cable, nothing at the USB.
+    pub fn cable(paxon: P, nor: Nor, baud: u32) -> Self {
+        Self::emulated(paxon, nor, false, baud)
+    }
+
+    fn emulated(paxon: P, nor: Nor, dtr: bool, baud: u32) -> Self {
         let one = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../build/firmware/uvk5v3-6pack.bin");
         let image = std::fs::read(path).expect("build.ps1 first");
         unsafe {
-            emu_init(image.as_ptr(), image.len() as u32, nor as i32, dtr as i32);
+            emu_init(image.as_ptr(), image.len() as u32, nor as i32, dtr as i32, baud);
+            if baud != 0 {
+                emu_ms(600);
+                check_emulator();
+            }
             // Paxon opens the port when it is there
-            while emu_usb_ready() == 0 {
+            while baud == 0 && emu_usb_ready() == 0 {
                 emu_ms(10);
                 check_emulator();
             }
@@ -297,7 +311,11 @@ impl<P: Protocol> Setup<P> {
     pub fn bus_silent(&mut self, resume: bool) {
         unsafe { emu_bus_silent(resume as i32) }
     }
-    /// The cable is unplugged and plugged in again.
+    /// The rate of the port at the programming cable from now on.
+    pub fn host_baud(&mut self, baud: u32) {
+        unsafe { emu_host_baud(baud) }
+    }
+    /// The USB cable is unplugged and plugged in again; Paxon is there from now on.
     pub fn replug(&mut self, dtr: bool) {
         unsafe { emu_replug(dtr as i32) }
     }

@@ -2,8 +2,8 @@
  *
  * An UV-K5 V3 for the tests: runs the finished firmware image. Emulated are the processor
  * (Cortex-M0+: ARMv6-M with interrupts and a pessimistic count of cycles), TIM3, SysTick, ADC,
- * the BK4829 at its three wires, display, SPI flash, keys, and a USB host that sets the serial
- * port up. On the air is another station with a transmitter and a receiver of its own.
+ * the BK4829 at its three wires, display, SPI flash, keys, a USB host that sets the serial port up,
+ * and USART1 with DMA for a host at the programming cable. On the air is another station with a transmitter and a receiver of its own.
  *
  * What it cannot show: whether the real chip does with its registers what we expect. Everything
  * the firmware does wrong by itself it can: accesses to nowhere, writing flash outside of our
@@ -337,6 +337,7 @@ static uint8_t nor_xfer(uint8_t v)
 
 #define G(port, off) regs_g[((port) * 0x400 + (off)) / 4]
 enum { PA = 0, PB = 1, PC = 2, PF = 5 };
+static bool com_line(void);
 static int key_col = -1, key_row;
 static bool ptt;
 
@@ -345,7 +346,7 @@ static uint32_t gpio_in(uint32_t port)
     uint32_t v = G(port, 0x14);
     if (port == PB) {
         v |= 0xF400u;
-        if (ptt)
+        if (ptt || !com_line())
             v &= ~0x400u;
         if (key_col == 0 || (key_col > 0 && !(v & (1u << (7 - key_col)))))
             v &= ~(0x8000u >> key_row);
@@ -611,6 +612,91 @@ static void usb_host(void)
 #define SPI2 0x40003800u
 #define IWDG 0x40003000u
 #define USBR 0x40005C00u
+#define USART1 0x40013800u
+#define SYSCFG 0x40010000u
+#define DMA_CH2 0x4002001Cu
+#define RCC 0x40021000u
+
+/* The programming cable: USART1 at PA9 and PA10, channel 2 of the DMA takes the bytes. */
+static struct {
+    uint32_t host_baud; /* 0: no cable */
+    uint8_t *to, *from;
+    uint32_t to_w, to_r, from_n;
+    uint64_t rx_at, tx_at; /* the byte on its way is through */
+    uint8_t rx_byte, tx_byte, held;
+    bool rx_busy, tx_busy, full; /* full: `held` waits for the shift register */
+    uint32_t dma_n;              /* bytes left in the ring */
+} com;
+
+/* Bits per cycle of the processor, whose clock is off. */
+static double com_host_rate(void) { return com.host_baud / (HZ * (1 + clock_off)); }
+static double com_rate(void) { return A(USART1 + 0x08) ? 1.0 / A(USART1 + 0x08) : 0; }
+static bool com_fits(void)
+{
+    double q = com_rate() / com_host_rate();
+    return q > 0.98 && q < 1.02;
+}
+
+/* The line from the host, which the PTT key shares. */
+static bool com_line(void)
+{
+    if (!com.rx_busy || cyc >= com.rx_at)
+        return true;
+    uint32_t i = 9 - (uint32_t)((double)(com.rx_at - cyc) * com_host_rate());
+    return i == 0 ? false : i > 8 ? true : com.rx_byte >> (i - 1) & 1;
+}
+
+static void com_irq(void)
+{
+    if ((A(USART1 + 0x0C) & 0x80u) && !com.full)
+        pending |= 1u << 27;
+}
+
+static void com_run(void)
+{
+    uint32_t cr1 = A(USART1 + 0x0C), ccr = A(DMA_CH2);
+    if (com.rx_busy && cyc >= com.rx_at) {
+        com.rx_busy = false;
+        if ((cr1 & 0x2004u) == 0x2004u && (A(USART1 + 0x14) & 0x40u) && (ccr & 1u)) {
+            if ((G(PA, 0) >> 20 & 3u) != 2u || (G(PA, 0x24) >> 8 & 15u) != 1u)
+                fail("USART1: PA10 is not its pin");
+            if (!(A(RCC + 0x38) & 1u))
+                fail("DMA1 without clock");
+            if ((A(SYSCFG + 0x08) >> 8 & 0x3Fu) != 7u || A(DMA_CH2 + 8) != USART1 + 4 || (ccr & 0xFB0u) != 0xA0u)
+                fail("DMA1: channel 2 does not serve the receiver");
+            uint32_t len = A(DMA_CH2 + 4), a = A(DMA_CH2 + 12) - 0x20000000u + len - com.dma_n;
+            if (a < sizeof ram)
+                ram[a] = com_fits() ? com.rx_byte : (uint8_t)(com.rx_byte * 7 + 0x80);
+            else
+                fail("DMA outside of the RAM");
+            if (--com.dma_n == 0)
+                com.dma_n = len;
+        }
+    }
+    if (com.host_baud && !com.rx_busy && com.to_r != com.to_w) {
+        com.rx_byte = com.to[com.to_r++ % TO_SIZE];
+        com.rx_busy = true;
+        com.rx_at = cyc + (uint64_t)(10 / com_host_rate());
+    }
+    if (com.tx_busy && cyc >= com.tx_at) {
+        com.tx_busy = false;
+        if (com.host_baud && com.from_n < TO_SIZE)
+            com.from[com.from_n++] = com_fits() ? com.tx_byte : 0;
+    }
+    if (com.full && !com.tx_busy && (cr1 & 0x2008u) == 0x2008u && com_rate() > 0) {
+        if ((G(PA, 0) >> 18 & 3u) != 2u || (G(PA, 0x24) >> 4 & 15u) != 1u)
+            fail("USART1: PA9 is not its pin");
+        com.tx_byte = com.held;
+        com.full = false;
+        com.tx_busy = true;
+        com.tx_at = cyc + (uint64_t)(10 / com_rate());
+    }
+    com_irq();
+    if (com.rx_busy)
+        event_at(com.rx_at);
+    if (com.tx_busy)
+        event_at(com.tx_at);
+}
 
 static uint8_t spi_in[2], spi_have[2];
 static uint64_t spi_at[2]; /* then the byte is through; interrupts go on meanwhile */
@@ -694,6 +780,8 @@ static uint32_t io_read(uint32_t a, unsigned size)
             fail("ADC: read during a conversion");
         adc_new = false;
         return adc_v;
+    case USART1: return (com.full ? 0u : 0x80u) | (com.full || com.tx_busy ? 0u : 0x40u);
+    case DMA_CH2 + 4: return com.dma_n;
     case SPI1 + 0x08: return 2u | (spi_have[0] && cyc >= spi_at[0]);
     case SPI2 + 0x08: return 2u | (spi_have[1] && cyc >= spi_at[1]);
     case SPI1 + 0x0C: spi_have[0] = 0; return spi_in[0];
@@ -787,6 +875,20 @@ static void io_write(uint32_t a, uint32_t v, unsigned size)
     if (size != 4)
         fail("%u bytes to register %08x", size, a);
     A(a) = v;
+    if (a >= USART1 && a < USART1 + 0x1C) {
+        if (a == USART1 + 4) {
+            if (com.full)
+                fail("USART1: overwrites a byte");
+            com.held = (uint8_t)v;
+            com.full = true;
+        }
+        com_run();
+    }
+    if (a == DMA_CH2 + 4) {
+        if (A(DMA_CH2) & 1u)
+            fail("DMA1: a new length while channel 2 runs");
+        com.dma_n = v;
+    }
     if (a == ADC1 + 0x08 && (v & 0x400000u)) {
         if (adc_new && cyc < adc_at)
             fail("ADC: started during a conversion");
@@ -983,6 +1085,7 @@ static void events(void)
         event_at(tim_next);
     }
     usb_host();
+    com_run();
     monitor();
 }
 
@@ -1254,7 +1357,9 @@ static void cpu_reset(void)
     u.to = to;
     u.from = from;
     u.dtr = dtr;
-    u.at = cyc + HZ / 2;
+    u.at = com.host_baud ? UINT64_MAX : cyc + HZ / 2;
+    com.full = com.tx_busy = false;
+    com.dma_n = 0;
     memset(regs_a, 0, sizeof regs_a);
     memset(regs_g, 0, sizeof regs_g);
     memset(r, 0, sizeof r);
@@ -1273,14 +1378,20 @@ static void cpu_reset(void)
     r[15] = load(0x08002804u, 4) & ~1u;
 }
 
-/* SPI flash: 0 without calibration, 1 with it, 2 as it was: switched off and on again. */
-void emu_init(const uint8_t *image, uint32_t len, int nor_flash, int dtr)
+/* SPI flash: 0 without calibration, 1 with it, 2 as it was: switched off and on again. `baud`: the host is at
+ * the programming cable, nothing at the USB; 0: at the USB. */
+void emu_init(const uint8_t *image, uint32_t len, int nor_flash, int dtr, uint32_t baud)
 {
+    com.host_baud = baud;
+    com.to_w = com.to_r = com.from_n = 0;
+    com.rx_busy = false;
     emu_active = 1;
     if (!nor) {
         nor = malloc(1 << 21);
         u.to = malloc(TO_SIZE);
         u.from = malloc(TO_SIZE);
+        com.to = malloc(TO_SIZE);
+        com.from = malloc(TO_SIZE);
     }
     u.dtr = dtr != 0;
     memset(flash, 0xFF, sizeof flash);
@@ -1381,6 +1492,7 @@ void emu_crash(int fault)
 /* The cable is unplugged and plugged in again. What the host had not yet got rid of is gone. */
 void emu_replug(int dtr)
 {
+    com.host_baud = 0;
     u.ready = false;
     u.step = u.phase = 0;
     u.dtr = dtr != 0;
@@ -1399,6 +1511,8 @@ void emu_bus_silent(int resume)
         u.to_r = u.to_w;
     usb_irq();
 }
+/* The rate of the host at the programming cable from now on; the USB stays as it is. */
+void emu_host_baud(uint32_t baud) { com.host_baud = baud; }
 void emu_air_only(uint32_t f) { air_only = f; }
 /* The processor is faster by this share; the phase (20 bits) at which the tone generator starts. */
 void emu_clock(double off, uint32_t phase)
@@ -1409,18 +1523,26 @@ void emu_clock(double off, uint32_t phase)
 
 const char *emu_error(void) { return err; }
 int emu_usb_ready(void) { return u.ready; }
+/* The host is at the cable when there is one. */
 void emu_host(const uint8_t *p, uint32_t n)
 {
-    while (n--)
-        u.to[u.to_w++ % TO_SIZE] = *p++;
+    while (n--) {
+        if (com.host_baud)
+            com.to[com.to_w++ % TO_SIZE] = *p++;
+        else
+            u.to[u.to_w++ % TO_SIZE] = *p++;
+    }
+    event_at(cyc);
 }
-uint32_t emu_host_waiting(void) { return u.to_w - u.to_r; }
+uint32_t emu_host_waiting(void) { return com.host_baud ? com.to_w - com.to_r : u.to_w - u.to_r; }
 uint32_t emu_output(uint8_t *to, uint32_t max)
 {
-    uint32_t n = u.from_n < max ? u.from_n : max;
-    memcpy(to, u.from, n);
-    memmove(u.from, u.from + n, u.from_n - n);
-    u.from_n -= n;
+    uint8_t *from = com.host_baud ? com.from : u.from;
+    uint32_t *have = com.host_baud ? &com.from_n : &u.from_n;
+    uint32_t n = *have < max ? *have : max;
+    memcpy(to, from, n);
+    memmove(from, from + n, *have - n);
+    *have -= n;
     return n;
 }
 /* The other station: which mode, a frame to send, the frames it heard (length in two bytes). */

@@ -20,6 +20,9 @@ void usb_pop(void);
 /* All bytes or none (no room). A port that nobody has open takes everything and drops it. */
 bool usb_write(const uint8_t *data, unsigned len);
 
+/* A program has the port open. */
+bool usb_open(void);
+
 /* The cable is connected and the host has set the device up. */
 bool usb_connected(void);
 

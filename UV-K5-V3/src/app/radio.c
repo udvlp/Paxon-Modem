@@ -24,6 +24,7 @@
 #include "lcd.h"
 #include "mod.h"
 #include "py32f071_ll_bus.h"
+#include "serial.h"
 #include "settings.h"
 #include "tnc.h"
 #include "usb.h"
@@ -35,7 +36,10 @@
 #define FM_LIMIT_MS  180000u
 #define CALIBRATE_MS 15000u
 #define PTT_MS       10u /* the key bounces */
+#define PTT_LOOK_MS  5u  /* looking takes up to a millisecond */
 #define CLOCK_MS     1500u
+#define CLOCK_UNIT   256 /* of settings.clock, in units of bit_measured: 2 % fit into 16 bits */
+#define CLOCK_KEEP   640 /* 0.05 %: smaller changes are not worth writing the flash */
 
 #define VHF_UHF 280000000u
 
@@ -79,7 +83,7 @@ static bool call;    /* FM: a key for the call tone is down */
 static bool calling; /* and the tone is what the transmitter sends */
 static bool release; /* FM: sent for too long, first let go of the key */
 static bool ptt;     /* the key, free of bounces */
-static uint32_t ptt_at;
+static uint32_t ptt_at, look_at;
 static uint32_t sent_seen;
 /* of this transmission: the settings may change meanwhile */
 static uint8_t tx_mode;
@@ -642,7 +646,8 @@ static void tx_bits(void)
         if (test_gain)
             for (a = 0; a < 2436u && fsk_gain(a) < test_gain; a++)
                 ;
-        fsk_bit = test_bit ? test_bit : bit_measured ? bit_measured : FSK_BIT;
+        fsk_bit = test_bit ? test_bit : bit_measured ? bit_measured
+                : FSK_BIT + (uint32_t)(settings.clock * CLOCK_UNIT);
         fsk_frac = 0;
         gain_reg[0] = fsk_level(a, -100);
         gain_reg[1] = fsk_level(a, 100);
@@ -757,7 +762,13 @@ static void tx_poll(void)
 
 bool port_send(const uint8_t *frame, unsigned len, uint8_t txdelay)
 {
-    return txq_put(frame, len, txdelay);
+    if (txq_put(frame, len, txdelay))
+        return true;
+    /* The USB holds the host back until there is room, the serial line cannot. */
+    if (!serial_is_open())
+        return false;
+    tnc_sent(false);
+    return true;
 }
 
 void port_calibrate(void)
@@ -856,6 +867,12 @@ static void clock_poll(void)
         c = c / 96u * 10u;
         if (c > FSK_BIT / 100u * 98u && c < FSK_BIT / 100u * 102u)
             bit_measured = c;
+        /* kept for the serial line, which tells no time */
+        int32_t off = (int32_t)(c - FSK_BIT) / CLOCK_UNIT, change = off - settings.clock;
+        if (bit_measured == c && (change > CLOCK_KEEP || change < -CLOCK_KEEP)) {
+            settings.clock = (int16_t)off;
+            settings_changed();
+        }
     }
     from = to;
     frame = f;
@@ -1039,15 +1056,28 @@ void radio_init(void)
     measure_battery();
 }
 
+/* Only where it counts: with data the receiver must not wait for it. */
+static void look_at_key(void)
+{
+    if (!is_audio(state == RX ? settings.mode : tx_mode)) {
+        ptt = false;
+        return;
+    }
+    if (now - look_at < PTT_LOOK_MS)
+        return;
+    look_at = now;
+    if (ptt_pressed() == ptt) {
+        ptt_at = now;
+    } else if (now - ptt_at >= PTT_MS) {
+        ptt = !ptt;
+        ptt_at = now;
+    }
+}
+
 void radio_poll(uint32_t ms)
 {
     now = ms;
-    if (PTT_PRESSED() == ptt) {
-        ptt_at = ms;
-    } else if (ms - ptt_at >= PTT_MS) {
-        ptt = !ptt;
-        ptt_at = ms;
-    }
+    look_at_key();
     if (state != RX) {
         tx_poll();
         return;

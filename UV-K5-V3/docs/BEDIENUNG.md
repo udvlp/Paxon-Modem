@@ -20,6 +20,26 @@ Gerät abstimmen will, lässt das Feld leer.
 lassen und die Frequenz am Gerät eintippen; Paxon zeigt dann keine an
 ([warum](PROTOKOLL.md#kommandos)).
 
+### Mit dem Programmierkabel
+
+Statt über USB-C geht alles auch über das **Programmierkabel** (USB-seriell auf Kenwood-Stecker), mit denselben beiden
+Gerätetypen, auf dem COM-Port des Kabels. Einzustellen ist am Gerät nichts: Es antwortet dort, wo der PC sich meldet.
+
+- **PR430** öffnet Paxon immer mit 57600 Baud, das ist die Voreinstellung. Bei **6PACK** die Baudrate in Paxon und im
+  Menü (`Baud rate`) gleich einstellen.
+- USB-C geht vor: Solange dort ein Programm den Port offen hat, zählt das Programmierkabel nicht. Zum Laden darf das
+  USB-C-Kabel stecken.
+- **FSK 9600:** Den genauen Sendetakt misst das Gerät am USB. Darum einmal mit USB-C an einen Rechner anschließen,
+  15 Sekunden genügen; der Wert bleibt gespeichert. Ohne ihn liegt der Takt bis 1 % daneben, und bei der
+  Gegenstation gehen Frames verloren. Die Baudrate auf 57600 oder 38400 lassen, langsamer als der Funk darf sie nicht sein.
+- Die Datenleitung vom PC liegt auf demselben Kontakt wie die PTT einer Sprechgarnitur. In den Datenmodi zählt die PTT
+  nicht; in FM und mit `Soundmodem` gilt sie erst als gedrückt, wenn die Leitung länger als ein Zeichen unten ist. Wer sie
+  dort drückt, unterbricht die Daten vom PC.
+
+Das Programmierkabel lief bisher nur im Emulator, nicht an einem echten Gerät.
+
+### Ferrit und Antenne
+
 Weil der Rechner beim Senden über das USB-Kabel an der Antenne hängt, gehört ein Ferrit ans Kabel;
 eine abgesetzte Antenne ist besser als die aufgesteckte.
 
@@ -41,6 +61,7 @@ Signal ablesen, einmal mit und einmal ohne Kabel. Steigt sie mit Kabel deutlich,
 - Ferrite an beiden Enden des Kabels
 - ein Datenkabel ohne 5-V-Ader, dann lädt der Rechner das Gerät nicht (dort liefen die Daten auch so)
 - eine abgesetzte Antenne, weit weg von Rechner und Kabel
+- vielleicht das [Programmierkabel](#mit-dem-programmierkabel) statt USB-C; ob es weniger stört, ist nicht gemessen
 
 ## Anzeige
 
@@ -48,7 +69,7 @@ Die Texte auf dem Display sind englisch.
 
 | Zeile | Inhalt |
 |---|---|
-| oben | Modus, Verbindung (`USB`: angesteckt und der PC wach, `HOST`: Paxon läuft), Akkuspannung |
+| oben | Modus, Verbindung (`USB`: angesteckt und der PC wach, `HOST`: Paxon läuft, an USB-C oder am Programmierkabel), Akkuspannung |
 | darunter | `Paxon-Modem` und die Version der Firmware; bei Tastensperre `LOCKED` statt der Version |
 | groß | Empfangsfrequenz in MHz, daneben Ablage und Leistung (MIN, LOW, MID, HIGH) |
 | Mitte | `SENDING` (sendet), `CALL TONE` (Rufton) oder mit `TX OFF:`, warum der Sender gesperrt ist; sonst `LOST`, wenn seit dem Einschalten Frames verloren gingen (TX: nicht gesendet, RX: nicht zum PC gekommen oder Empfangspuffer übergelaufen) |
@@ -85,6 +106,7 @@ LED grün: Signal. LED rot: Sender an.
 | AFSK1k2 level | 10–127 | Hub beim Senden, 66 ab Werk |
 | AFSK1k2 twist | −6 bis +6 dB | 2200 Hz gegenüber 1200 Hz |
 | FSK9k6 deviation | 1.0–4.0 kHz | Hub mit 9600, 2.4 ab Werk, [siehe unten](#senden-mit-9600-baud) |
+| Baud rate | 57600, 38400, 19200, 9600 | [Programmierkabel](#mit-dem-programmierkabel); gilt, sobald der Punkt verlassen wird |
 | Light | Off, 10 s, On | Beleuchtung |
 
 Ablage und Lautsprecher lassen sich umstellen, ohne einen laufenden Empfang zu stören; Modus, Bandbreite

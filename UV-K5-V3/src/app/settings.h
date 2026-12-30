@@ -25,7 +25,8 @@ typedef struct {
     uint8_t light;      /* LIGHT_... */
     uint8_t ctcss;      /* FM, sent: 0 none, else ctcss_tones[ctcss - 1] */
     uint8_t sound_level; /* 1..SOUND_LEVELS: deviation of the sound modem */
-    uint8_t reserved[3]; /* 0 */
+    uint8_t baud;       /* bauds[baud]: the serial line */
+    int16_t clock;      /* the last measured length of a bit of FSK 9600 against the nominal one, see radio.c */
 } settings_t;
 
 extern settings_t settings;
@@ -33,6 +34,8 @@ extern settings_t settings;
 #define CTCSS_TONES 50u
 extern const uint16_t ctcss_tones[CTCSS_TONES]; /* 0.1 Hz */
 #define SOUND_LEVELS 40u
+#define BAUDS 4u
+extern const uint32_t bauds[BAUDS];
 
 void settings_load(void);
 /* Saves some seconds later. */

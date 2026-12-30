@@ -38,6 +38,8 @@ const uint16_t ctcss_tones[CTCSS_TONES] = {
     1598, 1622, 1655, 1679, 1713, 1738, 1773, 1799, 1835, 1862, 1899, 1928, 1966,
     1995, 2035, 2065, 2107, 2181, 2257, 2291, 2336, 2418, 2503, 2541,
 };
+/* Paxon opens a PR430 with 57600. */
+const uint32_t bauds[BAUDS] = {57600, 38400, 19200, 9600};
 
 settings_t settings;
 static settings_t saved;
@@ -84,6 +86,8 @@ static void check(settings_t *s)
         s->ctcss = 0;
     if (s->sound_level < 1u || s->sound_level > SOUND_LEVELS) /* 0: saved by a version up to 1.6 */
         s->sound_level = 16;
+    if (s->baud >= BAUDS)
+        s->baud = 0;
     if (s->light > LIGHT_ON)
         s->light = LIGHT_AUTO;
     s->narrow = s->narrow == 1u;

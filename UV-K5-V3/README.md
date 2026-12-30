@@ -1,7 +1,8 @@
 # 6PACK-Firmware für den Quansheng UV-K5 V3
 
 Macht aus dem Handfunkgerät einen Packet-Radio-Transceiver mit eingebautem TNC, den **Paxon NT** wie
-einen PR430 steuert: ein USB-C-Kabel, keine Soundkarte, keine PTT-Leitung. Für das ältere Gerät gibt es
+einen PR430 steuert: ein USB-C-Kabel oder das [Programmierkabel](docs/BEDIENUNG.md#mit-dem-programmierkabel), keine
+Soundkarte, keine PTT-Leitung. Für das ältere Gerät gibt es
 eine [eigene Variante](../UV-K5-V1/README.md); sie benutzt `src/modem` und die Schrift von hier mit.
 
 Das **UV-K1** hat denselben Prozessor und Funkchip, auch die [Firmware von F4HWN](https://github.com/armel/uv-k1-k5v3-firmware-custom)
@@ -20,7 +21,7 @@ Für andere Betriebsarten gibt es den Modus `Soundmodem`: Audio ohne Filter für
 auf 2 m und 70 cm und mit FSK 9600 auf 70 cm, auf 70 cm zwischen zwei Geräten in beide Richtungen (Messwerte mit
 [9600](docs/BAUEN.md#messwerte-mit-9600-baud) und [1200 Baud](docs/BAUEN.md#messwerte-mit-1200-baud)). In FM ist
 der [Squelch](docs/BAUEN.md#messwerte-des-squelch) geprüft; Senden in FM (mit CTCSS und Rufton) und das Setzen von 2 m
-aus Paxon liefen bisher nur im Emulator gegen Paxons eigene Treiber.
+aus Paxon liefen bisher nur im Emulator gegen Paxons eigene Treiber, ebenso der Betrieb am Programmierkabel.
 
 **Schlechter Empfang?** Über das USB-Kabel können starke Störungen ins Gerät kommen; Ferrite und eine abgesetzte Antenne
 helfen ([Messwerte und Abhilfe](docs/BEDIENUNG.md#schlechter-empfang-durch-das-usb-kabel)).
@@ -35,7 +36,7 @@ helfen ([Messwerte und Abhilfe](docs/BEDIENUNG.md#schlechter-empfang-durch-das-u
 | Ordner | Inhalt |
 |---|---|
 | `src/modem` | HDLC, Modems, 6PACK/PR430; ohne Hardware, auf dem PC testbar |
-| `src/drv` | Board, Funkchip, Display, Tasten, SPI-Flash, USB |
+| `src/drv` | Board, Funkchip, Display, Tasten, SPI-Flash, USB, serielle Schnittstelle |
 | `src/app` | Ablauf: Funk, Oberfläche, Einstellungen |
 | `vendor` | fremder Code, unverändert |
 | `tests` | Tests auf dem PC, Emulator |

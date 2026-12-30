@@ -15,9 +15,9 @@ processor and radio chip of the UV-K5 V3 and, according to a user's report, runs
 
 | | [UV-K5 V3, UV-K1](UV-K5-V3/README.md) | [UV-K5 V1](UV-K5-V1/README.md) |
 |---|---|---|
-| Current version | 1.8 | 1.8 (pre-release) |
+| Current version | 1.9 | 1.8 (pre-release) |
 | Processor, radio chip | PY32F071, BK4829 | DP32G030, BK4819 |
-| Connection to the PC | USB-C | serial programming cable on the Kenwood jack |
+| Connection to the PC | USB-C; from 1.9 also the serial programming cable on the Kenwood jack (tested only in the emulator) | serial programming cable on the Kenwood jack |
 | AFSK 1200 | receive and transmit | transmit; receive with limitations (see below) |
 | FSK 9600 (G3RUH) | receive and transmit | only with a sound modem on the PC |
 | FM voice | yes | yes |

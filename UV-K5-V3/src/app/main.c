@@ -11,6 +11,7 @@
 #include "hw.h"
 #include "lcd.h"
 #include "radio.h"
+#include "serial.h"
 #include "settings.h"
 #include "tnc.h"
 #include "ui.h"
@@ -19,14 +20,29 @@
 /* Bytes from the host in one round: the samples of the receiver must not wait. */
 #define HOST_BYTES 64u
 
-bool port_write(const uint8_t *data, unsigned len)
-{
-    return backup_active() || usb_write(data, len);
-}
-
+/* To where the host is: at the serial line, or else at the USB, which drops it when nobody is there. */
 bool port_answer(const uint8_t *data, unsigned len)
 {
-    return usb_write(data, len);
+    return serial_is_open() ? serial_write(data, len) : usb_write(data, len);
+}
+
+bool port_write(const uint8_t *data, unsigned len)
+{
+    return backup_active() || port_answer(data, len);
+}
+
+/* A byte from the serial line. The USB goes first: as long as a program has it open, nothing else counts.
+ * The PTT key pulls the same line and makes bytes as well: only the RESYNC of 6PACK (E8) or the packet of a
+ * backup program (AB) tell that there is a host. */
+static void serial_input(uint8_t b)
+{
+    if (usb_open())
+        return;
+    if (b == 0xE8u || b == 0xABu)
+        serial_open(true);
+    /* port_send never lets a frame of this host wait, so tnc_input takes every byte */
+    if (!backup_input(b))
+        tnc_input(b);
 }
 
 /* The original firmware shows it at 0x1E00, armel's from version 5 on at 0xB000. */
@@ -88,6 +104,7 @@ int main(void)
     flash_finish_calibration(txq_lend());
     tnc_init();
     usb_init();
+    serial_init(bauds[settings.baud]);
     radio_init();
     ui_init();
     watchdog_start();
@@ -97,11 +114,15 @@ int main(void)
         uint32_t ms = ms_ticks;
         radio_poll(ms);
         usb_poll(ms);
+        if (usb_open() && serial_is_open())
+            serial_open(false);
         backup_poll(ms);
         uint8_t b;
         unsigned n = 0;
         for (; n < HOST_BYTES && usb_peek(&b) && (backup_input(b) || tnc_input(b)); n++)
             usb_pop();
+        for (; n < HOST_BYTES && serial_get(&b); n++)
+            serial_input(b);
         tnc_poll(ms);
         ui_poll(ms);
         if (settings_poll(ms, radio_idle()))

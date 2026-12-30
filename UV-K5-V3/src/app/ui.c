@@ -11,6 +11,7 @@
 #include "keys.h"
 #include "lcd.h"
 #include "radio.h"
+#include "serial.h"
 #include "settings.h"
 #include "tnc.h"
 #include "usb.h"
@@ -31,12 +32,12 @@ static uint8_t entered;
 
 enum {
     M_MODE, M_POWER, M_WIDTH, M_SHIFT, M_SPEAKER, M_SQUELCH, M_CTCSS, M_SOUND, M_LEVEL, M_TWIST,
-    M_FSK_DEV, M_LIGHT, M_COUNT
+    M_FSK_DEV, M_BAUD, M_LIGHT, M_COUNT
 };
 static const char *const menu_name[M_COUNT] = {
     "Mode", "Power", "Bandwidth", "Shift", "Speaker", "Squelch (FM)", "CTCSS (FM)",
     "Soundmodem level", "AFSK1k2 level", "AFSK1k2 twist",
-    "FSK9k6 deviation", "Light",
+    "FSK9k6 deviation", "Baud rate", "Light",
 };
 static bool menu, editing;
 static uint8_t item;
@@ -110,6 +111,9 @@ static void value_text(unsigned i, char *o)
     case M_FSK_DEV:
         put_str(put_num(o, settings.fsk_dev * 10, 1, 3), " kHz");
         break;
+    case M_BAUD:
+        put_num(o, (int32_t)bauds[settings.baud], 1, 0);
+        break;
     default:
         put_str(o, lights[settings.light]);
         break;
@@ -173,6 +177,9 @@ static void change(unsigned i, int d)
     case M_FSK_DEV:
         settings.fsk_dev = (uint16_t)clamp(settings.fsk_dev + 10 * d, 100, 400);
         break;
+    case M_BAUD: /* in use when the editing ends */
+        settings.baud = (uint8_t)turn(settings.baud, d, BAUDS);
+        break;
     default:
         settings.light = (uint8_t)turn(settings.light, d, 3);
         break;
@@ -212,7 +219,8 @@ static void draw_main(void)
     char s[24], *o;
 
     lcd_text(0, 0, mode_name());
-    lcd_text(settings.mode == MODE_SOUND ? 71 : 67, 0, !usb_connected() ? "" : tnc_host_alive() ? "HOST" : "USB");
+    bool host = tnc_host_alive() && (usb_connected() || serial_is_open());
+    lcd_text(settings.mode == MODE_SOUND ? 71 : 67, 0, host ? "HOST" : usb_connected() ? "USB" : "");
     put_str(put_num(s, (int32_t)radio_battery() / 10, 1, 1), "V");
     lcd_text(100, 0, s);
     lcd_text(0, 1, "Paxon-Modem");
@@ -384,6 +392,8 @@ void ui_poll(uint32_t ms)
         uint8_t k = keys_poll();
         if (k != KEY_NONE)
             key(k);
+        if (!editing && serial_baud() != bauds[settings.baud])
+            serial_init(bauds[settings.baud]);
         uint8_t held = locked ? KEY_NONE : keys_held();
         radio_monitor(held == KEY_SIDE1);
         radio_call(held == KEY_SIDE1 || held == KEY_SIDE2);

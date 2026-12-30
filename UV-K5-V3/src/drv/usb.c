@@ -197,6 +197,11 @@ bool usb_write(const uint8_t *data, unsigned len)
     return true;
 }
 
+bool usb_open(void)
+{
+    return open;
+}
+
 bool usb_connected(void)
 {
     return configured && !suspended && usb_device_is_configured();
