@@ -26,8 +26,9 @@ void hw_init(void);
 void delay_us(uint32_t us); /* at most some 10 ms */
 void delay_ms(uint32_t ms);
 
-/* The PTT key shares its line with the data from the host (serial.h): pressed when the line is low for
- * longer than a character. Takes up to that time, a millisecond with 9600 baud. */
+/* The PTT key presumably shares its line with the data from the host (serial.h), as on the V1; not verified
+ * on the V3. Pressed when the line is low for longer than a character. Takes up to that time, a millisecond
+ * with 9600 baud. */
 bool ptt_pressed(void);
 
 /* A sample of the audio that adc_battery has taken over, with bit 15; 0: none. */

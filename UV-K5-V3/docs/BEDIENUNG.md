@@ -32,7 +32,7 @@ Gerätetypen, auf dem COM-Port des Kabels. Einzustellen ist am Gerät nichts: Es
 - **FSK 9600:** Den genauen Sendetakt misst das Gerät am USB. Darum einmal mit USB-C an einen Rechner anschließen,
   15 Sekunden genügen; der Wert bleibt gespeichert. Ohne ihn liegt der Takt bis 1 % daneben, und bei der
   Gegenstation gehen Frames verloren. Die Baudrate auf 57600 oder 38400 lassen, langsamer als der Funk darf sie nicht sein.
-- Die Datenleitung vom PC liegt auf demselben Kontakt wie die PTT einer Sprechgarnitur. In den Datenmodi zählt die PTT
+- Die Datenleitung vom PC liegt vermutlich wie beim V1 auf demselben Kontakt wie die PTT einer Sprechgarnitur. In den Datenmodi zählt die PTT
   nicht; in FM und mit `Soundmodem` gilt sie erst als gedrückt, wenn die Leitung länger als ein Zeichen unten ist. Wer sie
   dort drückt, unterbricht die Daten vom PC.
 
