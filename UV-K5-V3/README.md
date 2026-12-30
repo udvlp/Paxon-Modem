@@ -4,7 +4,9 @@ Macht aus dem Handfunkgerät einen Packet-Radio-Transceiver mit eingebautem TNC,
 einen PR430 steuert: ein USB-C-Kabel, keine Soundkarte, keine PTT-Leitung. Für das ältere Gerät gibt es
 eine [eigene Variante](../UV-K5-V1/README.md); sie benutzt `src/modem` und die Schrift von hier mit.
 
-Das **UV-K1** ist baugleich mit dem UV-K5 V3 und läuft mit derselben Firmware; was hier über das V3 steht, gilt auch dafür.
+Das **UV-K1** hat denselben Prozessor und Funkchip, auch die [Firmware von F4HWN](https://github.com/armel/uv-k1-k5v3-firmware-custom)
+ist für beide dieselbe Datei. Nach dem Bericht eines Anwenders läuft diese Firmware dort. Die Tests und Messwerte hier
+stammen alle vom V3.
 
 | | AFSK 1200 | FSK 9600 (G3RUH) | FM |
 |---|---|---|---|

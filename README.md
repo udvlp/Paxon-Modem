@@ -10,8 +10,8 @@ The detailed documentation linked below is in German; the texts on the radio's d
 
 ## Which variant
 
-The two radios have different processors; each firmware runs only on its own. The **UV-K1** is identical to the UV-K5 V3 and
-runs its firmware.
+The two radios have different processors; each firmware runs only on its own. The **UV-K1** has the
+processor and radio chip of the UV-K5 V3 and, according to a user's report, runs its firmware.
 
 | | [UV-K5 V3, UV-K1](UV-K5-V3/README.md) | [UV-K5 V1](UV-K5-V1/README.md) |
 |---|---|---|
