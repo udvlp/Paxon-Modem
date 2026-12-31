@@ -21,7 +21,8 @@ Für andere Betriebsarten gibt es den Modus `Soundmodem`: Audio ohne Filter für
 auf 2 m und 70 cm und mit FSK 9600 auf 70 cm, auf 70 cm zwischen zwei Geräten in beide Richtungen (Messwerte mit
 [9600](docs/BAUEN.md#messwerte-mit-9600-baud) und [1200 Baud](docs/BAUEN.md#messwerte-mit-1200-baud)). In FM ist
 der [Squelch](docs/BAUEN.md#messwerte-des-squelch) geprüft; Senden in FM (mit CTCSS und Rufton) und das Setzen von 2 m
-aus Paxon liefen bisher nur im Emulator gegen Paxons eigene Treiber, ebenso der Betrieb am Programmierkabel.
+aus Paxon liefen bisher nur im Emulator gegen Paxons eigene Treiber. Am Programmierkabel läuft das Gerät mit Paxon
+grundsätzlich; beim Senden kann es durch [Einstrahlung](docs/BEDIENUNG.md#ferrit-und-antenne) ausfallen.
 
 **Schlechter Empfang?** Über das USB-Kabel können starke Störungen ins Gerät kommen; Ferrite und eine abgesetzte Antenne
 helfen ([Messwerte und Abhilfe](docs/BEDIENUNG.md#schlechter-empfang-durch-das-usb-kabel)).

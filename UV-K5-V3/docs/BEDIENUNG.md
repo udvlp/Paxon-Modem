@@ -36,12 +36,30 @@ Gerätetypen, auf dem COM-Port des Kabels. Einzustellen ist am Gerät nichts: Es
   nicht; in FM und mit `Soundmodem` gilt sie erst als gedrückt, wenn die Leitung länger als ein Zeichen unten ist. Wer sie
   dort drückt, unterbricht die Daten vom PC.
 
-Das Programmierkabel lief bisher nur im Emulator, nicht an einem echten Gerät.
+An einem echten Gerät läuft das Programmierkabel mit Paxon grundsätzlich; beim Senden kann es durch
+[Einstrahlung](#ferrit-und-antenne) ausfallen.
 
 ### Ferrit und Antenne
 
 Weil der Rechner beim Senden über das USB-Kabel an der Antenne hängt, gehört ein Ferrit ans Kabel;
 eine abgesetzte Antenne ist besser als die aufgesteckte.
+
+Strahlt das Signal beim Senden ins Kabel ein, kann die Verbindung zum PC abbrechen. So sah es an einem Raspberry Pi mit
+Programmierkabel aus: Der USB-Hub schaltete den Wandler im Kabel (CH340) in anderthalb Minuten
+fünfmal ab, und Paxon öffnete den Port jedes Mal neu. Unter Linux steht das im Kernel-Protokoll (`journalctl -k`):
+
+```
+usb 1-1.3-port4: disabled by hub (EMI?), re-enabling...
+```
+
+Dagegen hilft:
+
+- die Antenne absetzen, weg von Kabel, Hub und Rechner
+- Ferrite an beide Enden des Kabels, mit mehreren Windungen
+- den Wandler direkt an den Rechner stecken, ohne Hub dazwischen
+- mit weniger Leistung senden
+
+Ob es die Einstrahlung ist, zeigt ein Versuch mit Dummyload oder kleinster Leistung: Dann bleiben die Abbrüche aus.
 
 ### Schlechter Empfang durch das USB-Kabel
 
